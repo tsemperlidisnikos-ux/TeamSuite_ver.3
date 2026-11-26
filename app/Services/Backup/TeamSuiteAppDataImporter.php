@@ -1070,17 +1070,76 @@ class TeamSuiteAppDataImporter
             if (! is_array($row)) {
                 continue;
             }
-            $attrs = $this->mapFields($row, [
-                'startsAt' => 'starts_at',
-                'opponent' => 'opponent',
-                'venue' => 'venue',
-                'homeAway' => 'home_away',
-                'scoreFor' => 'score_for',
-                'scoreAgainst' => 'score_against',
-                'status' => 'status',
+
+            // Legacy TeamSuite often stores date+time (not startsAt), location as court,
+            // and venue as home/away/neutral.
+            $startsAt = $this->combineLegacyDateTime(
+                $row['startsAt'] ?? null,
+                $row['date'] ?? null,
+                $row['time'] ?? $row['startTime'] ?? null,
+            );
+
+            $homeAway = $row['homeAway'] ?? $row['home_away'] ?? null;
+            $venueRaw = is_string($row['venue'] ?? null) ? trim((string) $row['venue']) : '';
+            $location = is_string($row['location'] ?? null) ? trim((string) $row['location']) : '';
+
+            if ((! is_string($homeAway) || trim($homeAway) === '')
+                && in_array($venueRaw, ['home', 'away', 'neutral'], true)
+            ) {
+                $homeAway = $venueRaw;
+                $venueRaw = '';
+            }
+
+            $venue = $location !== ''
+                ? $location
+                : (in_array($venueRaw, ['home', 'away', 'neutral'], true) ? '' : $venueRaw);
+
+            $scoreFor = $row['scoreFor'] ?? $row['ourScore'] ?? $row['homeScore'] ?? null;
+            $scoreAgainst = $row['scoreAgainst'] ?? $row['opponentScore'] ?? $row['awayScore'] ?? null;
+
+            $classId = $this->resolveMap('classes', $row['classId'] ?? null);
+            $className = null;
+            if ($classId) {
+                $className = AcademyClass::query()->withoutGlobalScopes()
+                    ->whereKey($classId)
+                    ->value('name');
+            }
+
+            $attrs = [
+                'starts_at' => $startsAt,
+                'opponent' => is_string($row['opponent'] ?? null) ? trim((string) $row['opponent']) : null,
+                'venue' => $venue !== '' ? $venue : null,
+                'home_away' => is_string($homeAway) && $homeAway !== '' ? $homeAway : null,
+                'score_for' => $scoreFor,
+                'score_against' => $scoreAgainst,
+                'status' => $row['status'] ?? 'scheduled',
+                'academy_class_id' => $classId,
+            ];
+
+            $meta = $this->metaRemainder($row, [
+                'id', 'startsAt', 'opponent', 'venue', 'location', 'homeAway', 'home_away',
+                'scoreFor', 'scoreAgainst', 'ourScore', 'opponentScore', 'homeScore', 'awayScore',
+                'status', 'classId', 'date', 'time', 'startTime', 'notes', 'sport',
             ]);
-            $attrs['academy_class_id'] = $this->resolveMap('classes', $row['classId'] ?? null);
-            $attrs['meta'] = $this->metaRemainder($row, ['id', 'startsAt', 'opponent', 'venue', 'homeAway', 'scoreFor', 'scoreAgainst', 'status', 'classId']);
+            if (is_string($row['sport'] ?? null) && trim((string) $row['sport']) !== '') {
+                $meta['sport'] = trim((string) $row['sport']);
+            }
+            if (is_string($row['notes'] ?? null)) {
+                $meta['notes'] = (string) $row['notes'];
+            }
+            if (is_string($className) && $className !== '') {
+                $meta['class_name'] = $className;
+            }
+            if ($location !== '') {
+                $meta['location'] = $location;
+            }
+            $attrs['meta'] = $meta;
+
+            if (empty($attrs['starts_at'])) {
+                // Skip defaulting to now() — leave null so display can fall back to meta date.
+                unset($attrs['starts_at']);
+            }
+
             $this->upsert(SportMatch::class, $clubId, $row, $attrs, 'matches');
             $count++;
         }

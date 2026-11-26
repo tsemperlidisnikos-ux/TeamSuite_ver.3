@@ -111,7 +111,9 @@ export default function ResourceForm({
                         className={
                             field.type === 'checkbox'
                                 ? 'flex items-center gap-2 text-sm'
-                                : 'block text-sm'
+                                : field.type === 'textarea'
+                                  ? 'block text-sm sm:col-span-2 lg:col-span-3'
+                                  : 'block text-sm'
                         }
                     >
                         <span className="text-ts-muted">

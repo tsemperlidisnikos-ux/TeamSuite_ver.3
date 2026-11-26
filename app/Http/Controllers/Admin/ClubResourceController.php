@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Admin\Concerns\HandlesClubResources;
 use App\Http\Controllers\Controller;
+use App\Models\AcademyClass;
 use App\Models\Sport;
 use App\Support\AdminClubResources;
 use Carbon\Carbon;
@@ -109,9 +110,27 @@ abstract class ClubResourceController extends Controller
         }
 
         if ($key === 'matches') {
+            $meta = is_array($row['meta'] ?? null) ? $row['meta'] : [];
             $starts = $row['starts_at'] ?? null;
-            $startsDt = is_string($starts) ? Carbon::parse($starts) : null;
-            $homeAway = [
+            $startsDt = null;
+            $metaDate = trim((string) ($meta['date'] ?? ''));
+            if ($metaDate !== '') {
+                $metaTime = trim((string) ($meta['time'] ?? $meta['startTime'] ?? '00:00'));
+                try {
+                    $startsDt = Carbon::parse($metaDate.' '.$metaTime);
+                } catch (\Throwable) {
+                    $startsDt = null;
+                }
+            }
+            if ($startsDt === null && is_string($starts) && $starts !== '') {
+                try {
+                    $startsDt = Carbon::parse($starts);
+                } catch (\Throwable) {
+                    $startsDt = null;
+                }
+            }
+
+            $homeAwayMap = [
                 'home' => 'Εντός',
                 'away' => 'Εκτός',
                 'neutral' => 'Ουδέτερο',
@@ -122,14 +141,42 @@ abstract class ClubResourceController extends Controller
                 'cancelled' => 'Ακυρωμένος',
                 'postponed' => 'Αναβληθείς',
             ];
-            $row['date_label'] = $startsDt
-                ? $startsDt->locale('el')->translatedFormat('d/m/Y').($startsDt->format('H:i') !== '00:00' ? ' · '.$startsDt->format('H:i') : '')
-                : '—';
-            $row['class_name'] = $row['class_name'] ?? '—';
-            $row['home_away_label'] = $homeAway[$row['home_away'] ?? ''] ?? ($row['home_away'] ?: '—');
-            $row['status_label'] = $statusLabels[$row['status'] ?? ''] ?? ($row['status'] ?: '—');
+
+            $homeAway = trim((string) ($row['home_away'] ?? ''));
             $venue = trim((string) ($row['venue'] ?? ''));
+            if ($homeAway === '' && in_array($venue, ['home', 'away', 'neutral'], true)) {
+                $homeAway = $venue;
+                $venue = '';
+            }
+            if ($venue === '') {
+                $venue = trim((string) ($meta['location'] ?? ''));
+            }
+
+            $className = trim((string) ($row['class_name'] ?? $meta['class_name'] ?? ''));
+            if ($className === '' && ! empty($row['academy_class_id'])) {
+                $className = (string) (AcademyClass::query()
+                    ->withoutGlobalScopes()
+                    ->whereKey($row['academy_class_id'])
+                    ->value('name') ?? '');
+            }
+
+            $opponent = trim((string) ($row['opponent'] ?? ''));
+            $sport = trim((string) ($meta['sport'] ?? $row['sport'] ?? ''));
+            $row['sport'] = $sport;
+            $row['opponent_label'] = $sport !== '' && $opponent !== ''
+                ? $opponent."\n".$sport
+                : ($opponent !== '' ? $opponent : '—');
+
+            $row['date_label'] = $startsDt
+                ? $startsDt->locale('el')->translatedFormat('d M Y')
+                    .($startsDt->format('H:i') !== '00:00' ? ' - '.$startsDt->format('H:i') : '')
+                : '—';
+            $row['class_name'] = $className !== '' ? $className : '—';
+            $row['home_away_label'] = $homeAwayMap[$homeAway] ?? ($homeAway !== '' ? $homeAway : '—');
+            $row['status_label'] = $statusLabels[$row['status'] ?? ''] ?? ($row['status'] ?: '—');
             $row['venue'] = $venue !== '' ? $venue : '—';
+            $row['home_away'] = $homeAway !== '' ? $homeAway : ($row['home_away'] ?? null);
+            $row['notes'] = $meta['notes'] ?? ($row['notes'] ?? '');
         }
 
         if ($key === 'warehouse') {
@@ -201,12 +248,8 @@ abstract class ClubResourceController extends Controller
         $validated = $request->validate($config['rules']);
         $validated = $this->normalizeBooleans($validated, $config['fields']);
 
-        if ($this->resourceKey() === 'matches' && array_key_exists('notes', $validated)) {
-            $notes = $validated['notes'];
-            unset($validated['notes']);
-            $validated['meta'] = array_filter([
-                'notes' => $notes,
-            ], fn ($v) => $v !== null && $v !== '');
+        if ($this->resourceKey() === 'matches') {
+            $validated = $this->packMatchMeta($validated);
         }
 
         if ($this->resourceKey() === 'trainings' && empty($validated['title'])) {
@@ -224,13 +267,9 @@ abstract class ClubResourceController extends Controller
         $validated = $request->validate($config['rules']);
         $validated = $this->normalizeBooleans($validated, $config['fields']);
 
-        if ($this->resourceKey() === 'matches' && array_key_exists('notes', $validated)) {
-            $notes = $validated['notes'];
-            unset($validated['notes']);
+        if ($this->resourceKey() === 'matches') {
             $record = $this->clubQuery($config['model'], $request)->findOrFail($id);
-            $meta = is_array($record->meta) ? $record->meta : [];
-            $meta['notes'] = $notes;
-            $validated['meta'] = $meta;
+            $validated = $this->packMatchMeta($validated, is_array($record->meta) ? $record->meta : []);
         }
 
         if ($this->resourceKey() === 'trainings' && empty($validated['title'])) {
@@ -264,6 +303,46 @@ abstract class ClubResourceController extends Controller
                 $validated[$name] = filter_var($validated[$name] ?? false, FILTER_VALIDATE_BOOLEAN);
             }
         }
+
+        return $validated;
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @param  array<string, mixed>  $existingMeta
+     * @return array<string, mixed>
+     */
+    private function packMatchMeta(array $validated, array $existingMeta = []): array
+    {
+        $meta = $existingMeta;
+        foreach (['notes', 'sport'] as $key) {
+            if (! array_key_exists($key, $validated)) {
+                continue;
+            }
+            $value = $validated[$key];
+            unset($validated[$key]);
+            if ($value === null || $value === '') {
+                unset($meta[$key]);
+            } else {
+                $meta[$key] = $value;
+            }
+        }
+
+        if (! empty($validated['academy_class_id'])) {
+            $className = AcademyClass::query()
+                ->withoutGlobalScopes()
+                ->whereKey($validated['academy_class_id'])
+                ->value('name');
+            if (is_string($className) && $className !== '') {
+                $meta['class_name'] = $className;
+            }
+        }
+
+        if (! empty($validated['venue'])) {
+            $meta['location'] = $validated['venue'];
+        }
+
+        $validated['meta'] = $meta;
 
         return $validated;
     }

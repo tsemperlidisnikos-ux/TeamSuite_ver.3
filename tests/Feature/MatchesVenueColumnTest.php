@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AcademyClass;
 use App\Models\Club;
 use App\Models\SportMatch;
 use App\Models\User;
@@ -15,7 +16,10 @@ class MatchesVenueColumnTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_matches_index_shows_venue_column_instead_of_score(): void
+    /**
+     * @return array{club: Club, user: User}
+     */
+    private function seedAdmin(): array
     {
         $club = Club::query()->create([
             'id' => (string) Str::uuid(),
@@ -35,6 +39,13 @@ class MatchesVenueColumnTest extends TestCase
             'finance_own_entries_only' => false,
             'is_active' => true,
         ]);
+
+        return compact('club', 'user');
+    }
+
+    public function test_matches_index_shows_venue_column_instead_of_score(): void
+    {
+        ['club' => $club, 'user' => $user] = $this->seedAdmin();
 
         SportMatch::query()->withoutGlobalScopes()->create([
             'id' => (string) Str::uuid(),
@@ -63,6 +74,54 @@ class MatchesVenueColumnTest extends TestCase
                         && ! in_array('Σκορ', $labels, true);
                 })
                 ->where('items.data.0.venue', 'ΚΕΝΤΡΙΚΗ ΣΑΛΑ')
+                ->where('items.data.0.home_away_label', 'Εντός')
             );
+    }
+
+    public function test_legacy_vercel_match_meta_is_repaired_on_index(): void
+    {
+        ['club' => $club, 'user' => $user] = $this->seedAdmin();
+
+        $class = AcademyClass::query()->withoutGlobalScopes()->create([
+            'id' => (string) Str::uuid(),
+            'club_id' => $club->id,
+            'name' => 'ΑΝΔΡΙΚΟ ΑΠΟΛΛΩΝΙΑΔΑ',
+            'sport' => 'Μπάσκετ',
+        ]);
+
+        $match = SportMatch::query()->withoutGlobalScopes()->create([
+            'id' => (string) Str::uuid(),
+            'club_id' => $club->id,
+            'academy_class_id' => $class->id,
+            'starts_at' => '2026-11-26 23:30:00',
+            'opponent' => 'ΝΕΟΙ ΓΛΑΥΚΟΥ 2017',
+            'venue' => 'home',
+            'home_away' => null,
+            'status' => 'scheduled',
+            'meta' => [
+                'date' => '2027-04-19',
+                'time' => '20:00',
+                'sport' => 'Μπάσκετ',
+                'location' => 'ΚΕΝΤΡΙΚΗ ΣΑΛΑ',
+                'notes' => '',
+            ],
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('admin.matches.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Matches/Index')
+                ->where('items.data.0.venue', 'ΚΕΝΤΡΙΚΗ ΣΑΛΑ')
+                ->where('items.data.0.home_away_label', 'Εντός')
+                ->where('items.data.0.class_name', 'ΑΝΔΡΙΚΟ ΑΠΟΛΛΩΝΙΑΔΑ')
+                ->where('items.data.0.date_label', '19 Απρ 2027 - 20:00')
+                ->where('items.data.0.opponent_label', "ΝΕΟΙ ΓΛΑΥΚΟΥ 2017\nΜπάσκετ")
+            );
+
+        $match->refresh();
+        $this->assertSame('home', $match->home_away);
+        $this->assertSame('ΚΕΝΤΡΙΚΗ ΣΑΛΑ', $match->venue);
+        $this->assertSame('2027-04-19 20:00:00', $match->starts_at?->format('Y-m-d H:i:s'));
     }
 }

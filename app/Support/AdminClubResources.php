@@ -383,7 +383,7 @@ final class AdminClubResources
                 'columns' => [
                     ['key' => 'date_label', 'label' => 'Ημερομηνία'],
                     ['key' => 'class_name', 'label' => 'Τμήμα'],
-                    ['key' => 'opponent', 'label' => 'Αντίπαλος'],
+                    ['key' => 'opponent_label', 'label' => 'Αντίπαλος'],
                     ['key' => 'home_away_label', 'label' => 'Έδρα'],
                     ['key' => 'status_label', 'label' => 'Κατάσταση'],
                     ['key' => 'venue', 'label' => 'Γήπεδο / Χώρος'],
@@ -391,6 +391,18 @@ final class AdminClubResources
                 'fields' => [
                     ['name' => 'starts_at', 'label' => 'Ημερομηνία', 'type' => 'datetime-local', 'required' => true],
                     ['name' => 'opponent', 'label' => 'Αντίπαλος', 'type' => 'text', 'required' => true],
+                    [
+                        'name' => 'sport',
+                        'label' => 'Άθλημα',
+                        'type' => 'select',
+                        'options' => [],
+                    ],
+                    [
+                        'name' => 'academy_class_id',
+                        'label' => 'Τμήμα',
+                        'type' => 'select',
+                        'options' => [],
+                    ],
                     [
                         'name' => 'home_away',
                         'label' => 'Έδρα',
@@ -402,7 +414,12 @@ final class AdminClubResources
                             ['value' => 'neutral', 'label' => 'Ουδέτερο'],
                         ],
                     ],
-                    ['name' => 'venue', 'label' => 'Γήπεδο / Χώρος', 'type' => 'text'],
+                    [
+                        'name' => 'venue',
+                        'label' => 'Γήπεδο / Χώρος',
+                        'type' => 'select',
+                        'options' => [],
+                    ],
                     [
                         'name' => 'status',
                         'label' => 'Κατάσταση',
@@ -415,17 +432,15 @@ final class AdminClubResources
                             ['value' => 'postponed', 'label' => 'Αναβληθείς'],
                         ],
                     ],
-                    ['name' => 'score_for', 'label' => 'Σκορ μας', 'type' => 'number'],
-                    ['name' => 'score_against', 'label' => 'Σκορ αντιπάλου', 'type' => 'number'],
                     ['name' => 'notes', 'label' => 'Σημειώσεις / φύλλο αγώνα', 'type' => 'textarea'],
                 ],
                 'rules' => [
                     'opponent' => 'required|string|max:160',
                     'starts_at' => 'required|date',
+                    'sport' => 'nullable|string|max:120',
+                    'academy_class_id' => 'nullable|uuid',
                     'venue' => 'nullable|string|max:160',
                     'home_away' => 'nullable|in:home,away,neutral',
-                    'score_for' => 'nullable|integer|min:0|max:999',
-                    'score_against' => 'nullable|integer|min:0|max:999',
                     'status' => 'nullable|in:scheduled,played,cancelled,postponed',
                     'notes' => 'nullable|string|max:5000',
                 ],

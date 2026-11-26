@@ -61,6 +61,15 @@ function formatCell(value, columnKey) {
             );
         }
     }
+    if (columnKey === 'opponent_label' && typeof value === 'string' && value.includes('\n')) {
+        const [name, sport] = value.split('\n');
+        return (
+            <span className="block">
+                <span className="block text-sm text-ts-fg">{name}</span>
+                {sport ? <span className="block text-xs text-ts-muted">{sport}</span> : null}
+            </span>
+        );
+    }
     if (value === true || value === 1 || value === '1') return 'Ναι';
     if (value === false || value === 0 || value === '0') return 'Όχι';
     if (value === null || value === undefined || value === '') return '—';
