@@ -13,10 +13,6 @@ trait HandlesClubResources
     use InteractsWithClubResource;
 
     /**
-     * @param  class-string<Model>  $modelClass
-     * @param  list<string>  $columnKeys
-     */
-    /**
      * @param  list<string>  $columnKeys
      * @param  list<string>  $fieldKeys
      * @param  list<string>  $searchFields
@@ -35,6 +31,7 @@ trait HandlesClubResources
         ?array $orderBy = null,
         string $role = '',
         ?string $roleField = null,
+        ?string $orderNearestColumn = null,
     ): LengthAwarePaginator {
         $keys = array_values(array_unique(array_merge($columnKeys, $fieldKeys)));
         $builder = $this->clubQuery($modelClass, $request);
@@ -63,7 +60,9 @@ trait HandlesClubResources
             $builder->where($roleField, $role);
         }
 
-        if (is_array($orderBy) && $orderBy !== []) {
+        if (is_string($orderNearestColumn) && $orderNearestColumn !== '') {
+            $this->orderByNearestDate($builder, $orderNearestColumn);
+        } elseif (is_array($orderBy) && $orderBy !== []) {
             foreach ($orderBy as $clause) {
                 if (! is_array($clause) || ! isset($clause[0]) || ! is_string($clause[0]) || $clause[0] === '') {
                     continue;
@@ -92,6 +91,28 @@ trait HandlesClubResources
 
                 return $row;
             });
+    }
+
+    /**
+     * Sort by absolute proximity of a datetime column to now (nearest first).
+     */
+    protected function orderByNearestDate(mixed $builder, string $column): void
+    {
+        $driver = $builder->getConnection()->getDriverName();
+
+        if ($driver === 'pgsql') {
+            $builder->orderByRaw('ABS(EXTRACT(EPOCH FROM ('.$column.' - NOW()))) ASC');
+
+            return;
+        }
+
+        if ($driver === 'sqlite') {
+            $builder->orderByRaw("ABS(strftime('%s', ".$column.") - strftime('%s', 'now')) ASC");
+
+            return;
+        }
+
+        $builder->orderByRaw('ABS(TIMESTAMPDIFF(SECOND, NOW(), '.$column.')) ASC');
     }
 
     /**

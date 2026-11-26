@@ -372,6 +372,7 @@ final class AdminClubResources
                 'empty_message' => 'Δεν υπάρχουν αγώνες ακόμη.',
                 'search' => ['opponent', 'venue', 'status'],
                 'status_field' => 'status',
+                'order_nearest' => 'starts_at',
                 'filter_options' => [
                     'status' => [
                         ['value' => 'scheduled', 'label' => 'Προγραμματισμένος'],

@@ -288,12 +288,30 @@ class TeamSuiteAppDataImporter
     /** @param  list<array<string, mixed>>  $rows */
     private function importCashAccounts(string $clubId, array $rows): int
     {
-        return $this->importSimpleList($clubId, $rows, CashAccount::class, [
-            'name' => 'name',
-            'openingBalance' => 'opening_balance',
-            'active' => 'is_active',
-            'isActive' => 'is_active',
-        ]);
+        $count = 0;
+        foreach ($rows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $attrs = $this->mapFields($row, [
+                'name' => 'name',
+                'openingBalance' => 'opening_balance',
+                'active' => 'is_active',
+                'isActive' => 'is_active',
+            ]);
+            $meta = $this->metaRemainder($row, [
+                'id', 'name', 'openingBalance', 'active', 'isActive', 'type', 'kind',
+            ]);
+            $kind = $row['kind'] ?? $row['type'] ?? null;
+            if (is_string($kind) && trim($kind) !== '') {
+                $meta['kind'] = trim($kind);
+            }
+            $attrs['meta'] = $meta;
+            $this->upsert(CashAccount::class, $clubId, $row, $attrs);
+            $count++;
+        }
+
+        return $count;
     }
 
     /** @param  list<array<string, mixed>>  $rows */
@@ -867,7 +885,7 @@ class TeamSuiteAppDataImporter
             $startsAt = $this->combineLegacyDateTime(
                 $row['startsAt'] ?? null,
                 $row['date'] ?? null,
-                $row['startTime'] ?? null,
+                $row['startTime'] ?? $row['time'] ?? null,
             );
             $endsAt = $this->combineLegacyDateTime(
                 $row['endsAt'] ?? null,
@@ -893,9 +911,17 @@ class TeamSuiteAppDataImporter
             ];
 
             $meta = $this->metaRemainder($row, [
-                'id', 'startsAt', 'endsAt', 'date', 'startTime', 'endTime', 'title', 'location',
+                'id', 'startsAt', 'endsAt', 'date', 'startTime', 'endTime', 'time', 'title', 'location',
                 'status', 'notes', 'classId', 'coachId', 'facilityId',
             ]);
+            // Keep raw date/time for repair if starts_at was missing and defaults kicked in.
+            if (! empty($row['date'])) {
+                $meta['date'] = $row['date'];
+            }
+            $startTimeRaw = $row['startTime'] ?? $row['time'] ?? null;
+            if (is_string($startTimeRaw) && trim($startTimeRaw) !== '') {
+                $meta['startTime'] = trim($startTimeRaw);
+            }
             if ($location) {
                 $meta['location'] = $location;
             }
@@ -1121,6 +1147,14 @@ class TeamSuiteAppDataImporter
                 'scoreFor', 'scoreAgainst', 'ourScore', 'opponentScore', 'homeScore', 'awayScore',
                 'status', 'classId', 'date', 'time', 'startTime', 'notes', 'sport',
             ]);
+            // Preserve legacy date/time so normalizeLegacyImport can recover if needed.
+            if (! empty($row['date'])) {
+                $meta['date'] = $row['date'];
+            }
+            $matchTime = $row['time'] ?? $row['startTime'] ?? null;
+            if (is_string($matchTime) && trim($matchTime) !== '') {
+                $meta['time'] = trim($matchTime);
+            }
             if (is_string($row['sport'] ?? null) && trim((string) $row['sport']) !== '') {
                 $meta['sport'] = trim((string) $row['sport']);
             }
@@ -1135,9 +1169,8 @@ class TeamSuiteAppDataImporter
             }
             $attrs['meta'] = $meta;
 
-            if (empty($attrs['starts_at'])) {
-                // Skip defaulting to now() — leave null so display can fall back to meta date.
-                unset($attrs['starts_at']);
+            if (empty($attrs['starts_at']) && ! empty($meta['date'])) {
+                $attrs['starts_at'] = $this->combineLegacyDateTime(null, $meta['date'], $meta['time'] ?? null);
             }
 
             $this->upsert(SportMatch::class, $clubId, $row, $attrs, 'matches');
@@ -1218,6 +1251,7 @@ class TeamSuiteAppDataImporter
             'appliesTo' => 'applies_to',
             'autoGenerate' => 'auto_generate',
             'isActive' => 'is_active',
+            'active' => 'is_active',
         ]);
     }
 
@@ -1321,7 +1355,15 @@ class TeamSuiteAppDataImporter
                 'cashAccounts',
                 $row['cashAccountId'] ?? $row['accountId'] ?? null,
             );
-            $attrs['meta'] = $this->metaRemainder($row, ['id', 'amount', 'category', 'occurredOn', 'occurred_on', 'description', 'cashAccountId']);
+            $attrs['meta'] = $this->metaRemainder($row, [
+                'id', 'amount', 'category', 'occurredOn', 'occurred_on', 'date', 'description',
+                'cashAccountId', 'accountId',
+            ]);
+            if ($occurredOn instanceof Carbon) {
+                $attrs['meta']['date'] = $occurredOn->toDateString();
+            } elseif (! empty($row['date'])) {
+                $attrs['meta']['date'] = $row['date'];
+            }
             $this->upsert(Revenue::class, $clubId, $row, $attrs);
             $count++;
         }
@@ -1354,7 +1396,15 @@ class TeamSuiteAppDataImporter
                 'cashAccounts',
                 $row['cashAccountId'] ?? $row['accountId'] ?? null,
             );
-            $attrs['meta'] = $this->metaRemainder($row, ['id', 'amount', 'category', 'occurredOn', 'occurred_on', 'description', 'cashAccountId']);
+            $attrs['meta'] = $this->metaRemainder($row, [
+                'id', 'amount', 'category', 'occurredOn', 'occurred_on', 'date', 'description',
+                'cashAccountId', 'accountId',
+            ]);
+            if ($occurredOn instanceof Carbon) {
+                $attrs['meta']['date'] = $occurredOn->toDateString();
+            } elseif (! empty($row['date'])) {
+                $attrs['meta']['date'] = $row['date'];
+            }
             $this->upsert(Expense::class, $clubId, $row, $attrs);
             $count++;
         }
@@ -1551,13 +1601,36 @@ class TeamSuiteAppDataImporter
     /** @param  list<array<string, mixed>>  $rows */
     private function importProducts(string $clubId, array $rows): int
     {
-        return $this->importSimpleList($clubId, $rows, WarehouseProduct::class, [
-            'name' => 'name',
-            'sku' => 'sku',
-            'stockQty' => 'stock_qty',
-            'lowStockThreshold' => 'low_stock_threshold',
-            'unitPrice' => 'unit_price',
-        ]);
+        $count = 0;
+        foreach ($rows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $attrs = $this->mapFields($row, [
+                'name' => 'name',
+                'sku' => 'sku',
+                'stockQty' => 'stock_qty',
+                'lowStockThreshold' => 'low_stock_threshold',
+                'unitPrice' => 'unit_price',
+            ]);
+            if (! array_key_exists('unit_price', $attrs) || $attrs['unit_price'] === null || $attrs['unit_price'] === '') {
+                if (array_key_exists('salePrice', $row)) {
+                    $attrs['unit_price'] = $row['salePrice'];
+                }
+            }
+            if (! array_key_exists('low_stock_threshold', $attrs) || $attrs['low_stock_threshold'] === null || $attrs['low_stock_threshold'] === '') {
+                if (array_key_exists('minStock', $row)) {
+                    $attrs['low_stock_threshold'] = $row['minStock'];
+                }
+            }
+            $attrs['meta'] = $this->metaRemainder($row, [
+                'id', 'name', 'sku', 'stockQty', 'lowStockThreshold', 'minStock', 'unitPrice', 'salePrice',
+            ]);
+            $this->upsert(WarehouseProduct::class, $clubId, $row, $attrs, 'products');
+            $count++;
+        }
+
+        return $count;
     }
 
     /** @param  list<array<string, mixed>>  $rows */
@@ -1844,11 +1917,30 @@ class TeamSuiteAppDataImporter
     /** @param  list<array<string, mixed>>  $rows */
     private function importPhotos(string $clubId, array $rows): int
     {
-        return $this->importSimpleList($clubId, $rows, GalleryPhoto::class, [
-            'title' => 'title',
-            'path' => 'path',
-            'gdprCleared' => 'gdpr_cleared',
-        ]);
+        $count = 0;
+        foreach ($rows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $attrs = $this->mapFields($row, [
+                'title' => 'title',
+                'path' => 'path',
+                'gdprCleared' => 'gdpr_cleared',
+            ]);
+            if (empty($attrs['path'])) {
+                $attrs['path'] = $row['imageUrl'] ?? $row['url'] ?? '';
+            }
+            $attrs['meta'] = $this->metaRemainder($row, [
+                'id', 'title', 'path', 'imageUrl', 'url', 'gdprCleared',
+            ]);
+            if (! empty($row['imageUrl']) && empty($attrs['meta']['imageUrl'])) {
+                $attrs['meta']['imageUrl'] = $row['imageUrl'];
+            }
+            $this->upsert(GalleryPhoto::class, $clubId, $row, $attrs);
+            $count++;
+        }
+
+        return $count;
     }
 
     /** @param  list<array<string, mixed>>  $rows */
@@ -1895,12 +1987,22 @@ class TeamSuiteAppDataImporter
                 'reportDate' => 'report_date',
                 'body' => 'body',
             ]);
+            if (empty($attrs['report_date'])) {
+                $reportDate = $this->firstParsableDate([
+                    $row['reportDate'] ?? null,
+                    $row['date'] ?? null,
+                    $row['report_date'] ?? null,
+                ]);
+                if ($reportDate instanceof Carbon) {
+                    $attrs['report_date'] = $reportDate->toDateString();
+                }
+            }
             $attrs['athlete_id'] = $this->resolveMap('students', $row['athleteId'] ?? null);
             if (! $attrs['athlete_id']) {
                 continue;
             }
             $attrs['coach_id'] = $this->resolveMap('coaches', $row['coachId'] ?? null);
-            $attrs['meta'] = $this->metaRemainder($row, ['id', 'reportDate', 'body', 'athleteId', 'coachId']);
+            $attrs['meta'] = $this->metaRemainder($row, ['id', 'reportDate', 'date', 'report_date', 'body', 'athleteId', 'coachId']);
             $this->upsert(ProgressReport::class, $clubId, $row, $attrs);
             $count++;
         }
@@ -1948,6 +2050,17 @@ class TeamSuiteAppDataImporter
                 'subject' => 'subject',
                 'documentDate' => 'document_date',
             ]);
+            if (empty($attrs['document_date'])) {
+                $documentDate = $this->firstParsableDate([
+                    $row['documentDate'] ?? null,
+                    $row['occurredOn'] ?? null,
+                    $row['date'] ?? null,
+                    $row['document_date'] ?? null,
+                ]);
+                if ($documentDate instanceof Carbon) {
+                    $attrs['document_date'] = $documentDate->toDateString();
+                }
+            }
             $dir = strtolower((string) ($attrs['direction'] ?? $row['direction'] ?? 'in'));
             $attrs['direction'] = match ($dir) {
                 'incoming', 'in', 'εισερχόμενο', 'εισερχομενο' => 'in',
@@ -2328,30 +2441,27 @@ class TeamSuiteAppDataImporter
                 'type' => 'charge',
                 'amount' => 0,
             ], $payload),
-            Revenue::class, Expense::class => array_merge([
-                'amount' => 0,
-                'occurred_on' => now()->toDateString(),
-            ], $payload),
+            Revenue::class, Expense::class => array_merge(
+                ['amount' => 0],
+                isset($payload['occurred_on']) ? [] : ['occurred_on' => $this->occurredOnFromMetaOrToday($payload)],
+                $payload,
+            ),
             OnlineCheckout::class => array_merge([
                 'provider' => 'viva',
                 'order_code' => $legacyId ?? Str::random(12),
                 'amount' => 0,
             ], $payload),
             ScheduleSlot::class => array_merge(['weekday' => 1, 'title' => $label], $payload),
-            Training::class => array_merge([
-                'starts_at' => now(),
-                'ends_at' => now()->addHour(),
+            Training::class => $this->withLegacyScheduleDefaults($payload, [
                 'title' => $label,
-            ], $payload),
-            SportMatch::class => array_merge([
-                'starts_at' => now(),
+            ]),
+            SportMatch::class => $this->withLegacyScheduleDefaults($payload, [
                 'opponent' => $label,
-            ], $payload),
-            RentalBooking::class => array_merge([
+            ], withEnd: false),
+            RentalBooking::class => $this->withLegacyScheduleDefaults($payload, [
                 'customer_name' => $label,
-                'starts_at' => now(),
                 'status' => 'pending',
-            ], $payload),
+            ], withEnd: false),
             DocumentProtocolEntry::class => array_merge([
                 'direction' => 'in',
                 'protocol_number' => $legacyId ?? '0',
@@ -2359,5 +2469,55 @@ class TeamSuiteAppDataImporter
             ], $payload),
             default => $payload,
         };
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @param  array<string, mixed>  $defaults
+     * @return array<string, mixed>
+     */
+    private function withLegacyScheduleDefaults(array $payload, array $defaults, bool $withEnd = true): array
+    {
+        $out = array_merge($defaults, $payload);
+        if (! isset($out['starts_at']) || $out['starts_at'] === null || $out['starts_at'] === '') {
+            $out['starts_at'] = $this->startsAtFromMetaOrNow($out);
+        }
+        if ($withEnd && (! isset($out['ends_at']) || $out['ends_at'] === null || $out['ends_at'] === '')) {
+            $start = $out['starts_at'] instanceof Carbon
+                ? $out['starts_at']->copy()
+                : Carbon::parse((string) $out['starts_at']);
+            $out['ends_at'] = $start->addHour();
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function startsAtFromMetaOrNow(array $payload): Carbon
+    {
+        $meta = is_array($payload['meta'] ?? null) ? $payload['meta'] : [];
+        $parsed = $this->combineLegacyDateTime(
+            null,
+            $meta['date'] ?? null,
+            $meta['time'] ?? $meta['startTime'] ?? null,
+        );
+
+        return $parsed ?? now();
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function occurredOnFromMetaOrToday(array $payload): string
+    {
+        $meta = is_array($payload['meta'] ?? null) ? $payload['meta'] : [];
+        $parsed = $this->firstParsableDate([
+            $meta['date'] ?? null,
+            $meta['occurredOn'] ?? null,
+        ]);
+
+        return $parsed instanceof Carbon ? $parsed->toDateString() : now()->toDateString();
     }
 }

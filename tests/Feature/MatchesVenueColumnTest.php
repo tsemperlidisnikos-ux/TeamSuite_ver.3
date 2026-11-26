@@ -124,4 +124,45 @@ class MatchesVenueColumnTest extends TestCase
         $this->assertSame('ΚΕΝΤΡΙΚΗ ΣΑΛΑ', $match->venue);
         $this->assertSame('2027-04-19 20:00:00', $match->starts_at?->format('Y-m-d H:i:s'));
     }
+
+    public function test_matches_are_sorted_by_nearest_starts_at(): void
+    {
+        ['club' => $club, 'user' => $user] = $this->seedAdmin();
+
+        SportMatch::query()->withoutGlobalScopes()->create([
+            'id' => (string) Str::uuid(),
+            'club_id' => $club->id,
+            'starts_at' => now()->addMonths(3),
+            'opponent' => 'ΜΑΚΡΙΝΟΣ',
+            'venue' => 'ΣΑΛΑ Α',
+            'home_away' => 'home',
+            'status' => 'scheduled',
+        ]);
+        SportMatch::query()->withoutGlobalScopes()->create([
+            'id' => (string) Str::uuid(),
+            'club_id' => $club->id,
+            'starts_at' => now()->addDays(2),
+            'opponent' => 'ΚΟΝΤΙΝΟΣ',
+            'venue' => 'ΣΑΛΑ Β',
+            'home_away' => 'away',
+            'status' => 'scheduled',
+        ]);
+        SportMatch::query()->withoutGlobalScopes()->create([
+            'id' => (string) Str::uuid(),
+            'club_id' => $club->id,
+            'starts_at' => now()->subDays(10),
+            'opponent' => 'ΠΑΛΙΟΣ',
+            'venue' => 'ΣΑΛΑ Γ',
+            'home_away' => 'home',
+            'status' => 'played',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('admin.matches.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Matches/Index')
+                ->where('items.data.0.opponent', 'ΚΟΝΤΙΝΟΣ')
+            );
+    }
 }

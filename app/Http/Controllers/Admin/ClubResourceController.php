@@ -50,6 +50,7 @@ abstract class ClubResourceController extends Controller
             $config['order_by'] ?? null,
             $this->resourceKey() === 'staff' ? $role : '',
             $this->resourceKey() === 'staff' ? 'role_title' : null,
+            $config['order_nearest'] ?? null,
         );
 
         $paginator->setCollection(
