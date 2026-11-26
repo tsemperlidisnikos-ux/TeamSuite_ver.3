@@ -386,7 +386,7 @@ final class AdminClubResources
                     ['key' => 'opponent', 'label' => 'Αντίπαλος'],
                     ['key' => 'home_away_label', 'label' => 'Έδρα'],
                     ['key' => 'status_label', 'label' => 'Κατάσταση'],
-                    ['key' => 'score', 'label' => 'Σκορ'],
+                    ['key' => 'venue', 'label' => 'Γήπεδο / Χώρος'],
                 ],
                 'fields' => [
                     ['name' => 'starts_at', 'label' => 'Ημερομηνία', 'type' => 'datetime-local', 'required' => true],

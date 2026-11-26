@@ -122,17 +122,14 @@ abstract class ClubResourceController extends Controller
                 'cancelled' => 'Ακυρωμένος',
                 'postponed' => 'Αναβληθείς',
             ];
-            $for = $row['score_for'] ?? null;
-            $against = $row['score_against'] ?? null;
             $row['date_label'] = $startsDt
                 ? $startsDt->locale('el')->translatedFormat('d/m/Y').($startsDt->format('H:i') !== '00:00' ? ' · '.$startsDt->format('H:i') : '')
                 : '—';
             $row['class_name'] = $row['class_name'] ?? '—';
             $row['home_away_label'] = $homeAway[$row['home_away'] ?? ''] ?? ($row['home_away'] ?: '—');
             $row['status_label'] = $statusLabels[$row['status'] ?? ''] ?? ($row['status'] ?: '—');
-            $row['score'] = ($for !== null && $for !== '') || ($against !== null && $against !== '')
-                ? trim(($for ?? '—').' – '.($against ?? '—'))
-                : '—';
+            $venue = trim((string) ($row['venue'] ?? ''));
+            $row['venue'] = $venue !== '' ? $venue : '—';
         }
 
         if ($key === 'warehouse') {
