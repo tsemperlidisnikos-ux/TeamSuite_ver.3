@@ -41,7 +41,7 @@ abstract class ClubResourceController extends Controller
             $request,
             $config['model'],
             $columnKeys,
-            30,
+            (int) ($config['per_page'] ?? 10_000),
             $fieldKeys,
             $q,
             $status,
@@ -114,20 +114,23 @@ abstract class ClubResourceController extends Controller
             $meta = is_array($row['meta'] ?? null) ? $row['meta'] : [];
             $starts = $row['starts_at'] ?? null;
             $startsDt = null;
-            $metaDate = trim((string) ($meta['date'] ?? ''));
-            if ($metaDate !== '') {
-                $metaTime = trim((string) ($meta['time'] ?? $meta['startTime'] ?? '00:00'));
-                try {
-                    $startsDt = Carbon::parse($metaDate.' '.$metaTime);
-                } catch (\Throwable) {
-                    $startsDt = null;
-                }
-            }
-            if ($startsDt === null && is_string($starts) && $starts !== '') {
+            // Prefer repaired starts_at (used for sort); fall back to legacy meta date/time.
+            if (is_string($starts) && $starts !== '') {
                 try {
                     $startsDt = Carbon::parse($starts);
                 } catch (\Throwable) {
                     $startsDt = null;
+                }
+            }
+            if ($startsDt === null) {
+                $metaDate = trim((string) ($meta['date'] ?? ''));
+                if ($metaDate !== '') {
+                    $metaTime = trim((string) ($meta['time'] ?? $meta['startTime'] ?? '00:00'));
+                    try {
+                        $startsDt = Carbon::parse($metaDate.' '.$metaTime);
+                    } catch (\Throwable) {
+                        $startsDt = null;
+                    }
                 }
             }
 

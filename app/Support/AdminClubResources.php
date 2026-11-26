@@ -373,6 +373,7 @@ final class AdminClubResources
                 'search' => ['opponent', 'venue', 'status'],
                 'status_field' => 'status',
                 'order_nearest' => 'starts_at',
+                'per_page' => 10_000,
                 'filter_options' => [
                     'status' => [
                         ['value' => 'scheduled', 'label' => 'Προγραμματισμένος'],

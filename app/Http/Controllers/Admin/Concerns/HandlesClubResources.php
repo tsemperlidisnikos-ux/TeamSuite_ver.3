@@ -94,25 +94,25 @@ trait HandlesClubResources
     }
 
     /**
-     * Sort by absolute proximity of a datetime column to now (nearest first).
+     * Sort by nearest match date: upcoming soonest first, then most recent past.
      */
     protected function orderByNearestDate(mixed $builder, string $column): void
     {
-        $driver = $builder->getConnection()->getDriverName();
+        $now = now()->toDateTimeString();
 
-        if ($driver === 'pgsql') {
-            $builder->orderByRaw('ABS(EXTRACT(EPOCH FROM ('.$column.' - NOW()))) ASC');
-
-            return;
-        }
-
-        if ($driver === 'sqlite') {
-            $builder->orderByRaw("ABS(strftime('%s', ".$column.") - strftime('%s', 'now')) ASC");
-
-            return;
-        }
-
-        $builder->orderByRaw('ABS(TIMESTAMPDIFF(SECOND, NOW(), '.$column.')) ASC');
+        // Future/present first (0), past second (1); within future ASC, within past DESC.
+        $builder->orderByRaw(
+            'CASE WHEN '.$column.' >= ? THEN 0 ELSE 1 END ASC',
+            [$now],
+        );
+        $builder->orderByRaw(
+            'CASE WHEN '.$column.' >= ? THEN '.$column.' END ASC',
+            [$now],
+        );
+        $builder->orderByRaw(
+            'CASE WHEN '.$column.' < ? THEN '.$column.' END DESC',
+            [$now],
+        );
     }
 
     /**
