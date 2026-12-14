@@ -56,7 +56,6 @@ class PrintController extends Controller
             ->with(['classes:id,name,sport'])
             ->orderBy('last_name')
             ->orderBy('first_name')
-            ->limit(800)
             ->get([
                 'id',
                 'first_name',
