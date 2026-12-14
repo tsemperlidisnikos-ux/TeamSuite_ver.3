@@ -12,6 +12,39 @@ use Throwable;
 
 class ClubActivityLogger
 {
+    private static int $silenceDepth = 0;
+
+    public static function silence(): void
+    {
+        self::$silenceDepth++;
+    }
+
+    public static function unsilence(): void
+    {
+        self::$silenceDepth = max(0, self::$silenceDepth - 1);
+    }
+
+    public static function isSilenced(): bool
+    {
+        return self::$silenceDepth > 0;
+    }
+
+    /**
+     * @template T
+     *
+     * @param  callable(): T  $callback
+     * @return T
+     */
+    public static function withoutLogging(callable $callback): mixed
+    {
+        self::silence();
+        try {
+            return $callback();
+        } finally {
+            self::unsilence();
+        }
+    }
+
     /**
      * @param  array<string, mixed>  $meta
      */
@@ -25,6 +58,10 @@ class ClubActivityLogger
         array $meta = [],
         ?User $actor = null,
     ): void {
+        if (self::isSilenced()) {
+            return;
+        }
+
         if (! is_string($clubId) || $clubId === '') {
             return;
         }

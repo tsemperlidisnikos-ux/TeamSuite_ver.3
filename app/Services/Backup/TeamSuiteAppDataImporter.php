@@ -44,6 +44,7 @@ use App\Models\StockMovement;
 use App\Models\SuppressedFeeChargeKey;
 use App\Models\Training;
 use App\Models\WarehouseProduct;
+use App\Services\Audit\ClubActivityLogger;
 use App\Services\Gdpr\AmkaService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
@@ -66,6 +67,20 @@ class TeamSuiteAppDataImporter
      * @return array<string, int>
      */
     public function import(string $clubId, array $appData, string $mode = 'merge'): array
+    {
+        ClubActivityLogger::silence();
+        try {
+            return $this->importSilenced($clubId, $appData, $mode);
+        } finally {
+            ClubActivityLogger::unsilence();
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $appData
+     * @return array<string, int>
+     */
+    private function importSilenced(string $clubId, array $appData, string $mode = 'merge'): array
     {
         if ($mode === 'replace') {
             $this->wipeClubAppData($clubId);

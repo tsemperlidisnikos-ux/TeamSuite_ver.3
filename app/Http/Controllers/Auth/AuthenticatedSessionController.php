@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Models\LoginActivity;
+use App\Services\Audit\ClubActivityLogger;
 use App\Support\ClubHome;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -50,6 +51,19 @@ class AuthenticatedSessionController extends Controller
                 'user_agent' => Str::limit((string) $request->userAgent(), 500),
                 'logged_in_at' => now(),
             ]);
+
+            if ($user->active_club_id) {
+                app(ClubActivityLogger::class)->record(
+                    (string) $user->active_club_id,
+                    'auth.login',
+                    'Σύνδεση στην εφαρμογή',
+                    trim(($user->name ?? '').' · '.($user->email ?? '')),
+                    'user',
+                    (string) $user->id,
+                    ['user_agent' => Str::limit((string) $request->userAgent(), 200)],
+                    $user,
+                );
+            }
         }
 
         $portalApp = $request->input('portal_app');
@@ -69,6 +83,20 @@ class AuthenticatedSessionController extends Controller
      */
     public function destroy(Request $request): RedirectResponse
     {
+        $user = $request->user();
+        if ($user?->active_club_id) {
+            app(ClubActivityLogger::class)->record(
+                (string) $user->active_club_id,
+                'auth.logout',
+                'Αποσύνδεση από την εφαρμογή',
+                trim(($user->name ?? '').' · '.($user->email ?? '')),
+                'user',
+                (string) $user->id,
+                [],
+                $user,
+            );
+        }
+
         Auth::guard('web')->logout();
 
         $request->session()->invalidate();

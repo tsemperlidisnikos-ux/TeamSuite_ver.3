@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\ExportClubActivityDailyJob;
+use App\Models\Athlete;
+use App\Models\AthleteTransaction;
 use App\Models\Club;
 use App\Models\ClubActivityLog;
 use App\Models\Facility;
@@ -10,6 +13,7 @@ use App\Models\User;
 use App\Services\Audit\ClubActivityLogger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -153,5 +157,140 @@ class ClubActivityLogTest extends TestCase
         $this->assertNotNull($row);
         $this->assertSame('Παπαδόπουλος Νίκος · phone: «6901» → «6902»', $row->description);
         $this->assertNotNull($row->occurred_at);
+    }
+
+    public function test_platform_admin_can_export_activity_csv(): void
+    {
+        $club = Club::query()->create([
+            'id' => (string) Str::uuid(),
+            'name' => 'Export Club',
+            'slug' => 'export-'.Str::random(4),
+            'is_active' => true,
+        ]);
+        $admin = User::factory()->create([
+            'password' => Hash::make('password'),
+            'email_verified_at' => now(),
+            'is_platform_admin' => true,
+            'active_club_id' => $club->id,
+        ]);
+
+        ClubActivityLog::query()->create([
+            'club_id' => $club->id,
+            'user_id' => $admin->id,
+            'action' => 'transaction.created',
+            'summary' => 'Δημιούργησε συναλλαγής',
+            'description' => 'χρέωση 50,00 €',
+            'occurred_at' => now(),
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->get(route('platform.activity.export', ['club_id' => $club->id]));
+
+        $response->assertOk();
+        $this->assertStringContainsString(
+            'transaction.created',
+            $response->streamedContent(),
+        );
+    }
+
+    public function test_transaction_create_is_audited_by_observer(): void
+    {
+        $club = Club::query()->create([
+            'id' => (string) Str::uuid(),
+            'name' => 'Tx Club',
+            'slug' => 'tx-'.Str::random(4),
+            'is_active' => true,
+        ]);
+        $admin = User::factory()->create([
+            'is_platform_admin' => true,
+            'active_club_id' => $club->id,
+        ]);
+        $athlete = Athlete::query()->withoutGlobalScopes()->create([
+            'id' => (string) Str::uuid(),
+            'club_id' => $club->id,
+            'first_name' => 'Νίκος',
+            'last_name' => 'Δοκιμής',
+            'status' => 'active',
+        ]);
+
+        $this->actingAs($admin);
+
+        AthleteTransaction::query()->withoutGlobalScopes()->create([
+            'id' => (string) Str::uuid(),
+            'club_id' => $club->id,
+            'athlete_id' => $athlete->id,
+            'type' => 'charge',
+            'amount' => 40,
+            'month' => 11,
+            'year' => 2026,
+        ]);
+
+        $this->assertDatabaseHas('club_activity_logs', [
+            'club_id' => $club->id,
+            'user_id' => $admin->id,
+            'action' => 'transaction.created',
+        ]);
+    }
+
+    public function test_daily_export_job_writes_csv_file(): void
+    {
+        Storage::fake('local');
+
+        $club = Club::query()->create([
+            'id' => (string) Str::uuid(),
+            'name' => 'Daily Club',
+            'slug' => 'daily-club',
+            'is_active' => true,
+        ]);
+        $admin = User::factory()->create([
+            'is_platform_admin' => true,
+            'active_club_id' => $club->id,
+        ]);
+
+        $day = now()->subDay()->startOfDay();
+        ClubActivityLog::query()->create([
+            'club_id' => $club->id,
+            'user_id' => $admin->id,
+            'action' => 'auth.login',
+            'summary' => 'Σύνδεση',
+            'description' => 'test',
+            'occurred_at' => $day->copy()->setTime(10, 0),
+        ]);
+
+        (new ExportClubActivityDailyJob($day->toDateString()))->handle(
+            app(\App\Services\Audit\ClubActivityLogExporter::class)
+        );
+
+        Storage::disk('local')->assertExists('club-activity/daily-club/'.$day->toDateString().'.csv');
+    }
+
+    public function test_import_does_not_write_activity_logs(): void
+    {
+        $club = Club::query()->create([
+            'id' => (string) Str::uuid(),
+            'name' => 'Import Quiet',
+            'slug' => 'import-'.Str::random(4),
+            'is_active' => true,
+        ]);
+
+        ClubActivityLogger::withoutLogging(function () use ($club) {
+            Athlete::query()->withoutGlobalScopes()->create([
+                'id' => (string) Str::uuid(),
+                'club_id' => $club->id,
+                'first_name' => 'Α',
+                'last_name' => 'Β',
+                'status' => 'active',
+            ]);
+            AthleteTransaction::query()->withoutGlobalScopes()->create([
+                'id' => (string) Str::uuid(),
+                'club_id' => $club->id,
+                'type' => 'charge',
+                'amount' => 10,
+                'month' => 1,
+                'year' => 2026,
+            ]);
+        });
+
+        $this->assertSame(0, ClubActivityLog::query()->where('club_id', $club->id)->count());
     }
 }

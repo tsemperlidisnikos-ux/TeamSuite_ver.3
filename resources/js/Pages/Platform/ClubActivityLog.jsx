@@ -10,6 +10,7 @@ export default function ClubActivityLog({
     clubs = [],
     users = [],
     actions = [],
+    dailyFiles = [],
     filters = {},
 }) {
     const [clubId, setClubId] = useState(filters.club_id || '');
@@ -18,19 +19,25 @@ export default function ClubActivityLog({
     const [date, setDate] = useState(filters.date || '');
     const [q, setQ] = useState(filters.q || '');
 
+    const filterQuery = (patch = {}) => ({
+        club_id: clubId,
+        user_id: userId,
+        action,
+        date,
+        q,
+        ...patch,
+    });
+
     const apply = (patch = {}) => {
-        router.get(
-            route('platform.activity.index'),
-            {
-                club_id: clubId,
-                user_id: userId,
-                action,
-                date,
-                q,
-                ...patch,
-            },
-            { preserveState: true, replace: true },
-        );
+        router.get(route('platform.activity.index'), filterQuery(patch), {
+            preserveState: true,
+            replace: true,
+        });
+    };
+
+    const exportCsv = () => {
+        const params = new URLSearchParams(filterQuery());
+        window.location.href = `${route('platform.activity.export')}?${params.toString()}`;
     };
 
     return (
@@ -39,7 +46,8 @@ export default function ClubActivityLog({
 
             <p className="mb-4 text-sm text-ts-muted">
                 Αναλυτικές κινήσεις χρηστών ανά σύλλογο (ημερομηνία, ώρα, χρήστης, περιγραφή).
-                Καταγράφονται από τη στιγμή ενεργοποίησης — παλιότερες ενέργειες δεν υπάρχουν.
+                Καταγράφονται αυτόματα (συναλλαγές, τμήματα, αγώνες, σύνδεση κ.λπ.). Κάθε βράδυ
+                δημιουργείται CSV ανά σύλλογο στο server· μπορείτε επίσης να κατεβάσετε άμεσα.
             </p>
 
             <form
@@ -116,7 +124,7 @@ export default function ClubActivityLog({
                         onChange={(e) => setQ(e.target.value)}
                     />
                 </label>
-                <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-6">
+                <div className="flex flex-wrap items-end gap-2 sm:col-span-2 lg:col-span-6">
                     <button
                         type="submit"
                         className="rounded-md bg-ts-accent px-3 py-1.5 text-sm text-ts-accent-fg hover:bg-ts-accent-hover"
@@ -136,8 +144,36 @@ export default function ClubActivityLog({
                     >
                         Καθαρισμός
                     </button>
+                    <button
+                        type="button"
+                        className="rounded-md border border-ts-border px-3 py-1.5 text-sm font-medium text-ts-fg"
+                        onClick={exportCsv}
+                        disabled={!clubId}
+                    >
+                        Εξαγωγή CSV
+                    </button>
                 </div>
             </form>
+
+            {(dailyFiles || []).length > 0 ? (
+                <div className="mb-6 rounded-lg border border-ts-border bg-ts-surface p-3">
+                    <h2 className="mb-2 text-sm font-semibold text-ts-fg">Νυχτερινά αρχεία (αυτόματα)</h2>
+                    <ul className="flex flex-wrap gap-2">
+                        {(dailyFiles || []).map((file) => (
+                            <li key={file.date}>
+                                <a
+                                    className="inline-flex rounded-md border border-ts-border px-2 py-1 text-xs text-ts-fg-soft hover:bg-ts-bg"
+                                    href={`${route('platform.activity.daily')}?club_id=${encodeURIComponent(
+                                        clubId,
+                                    )}&date=${encodeURIComponent(file.date)}`}
+                                >
+                                    {file.date}.csv
+                                </a>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            ) : null}
 
             {(groups || []).length === 0 ? (
                 <div className="rounded-lg border border-ts-border bg-ts-surface px-4 py-10 text-center text-sm text-ts-muted">

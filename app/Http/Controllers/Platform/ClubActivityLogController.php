@@ -6,11 +6,15 @@ use App\Http\Controllers\Controller;
 use App\Models\Club;
 use App\Models\ClubActivityLog;
 use App\Models\User;
+use App\Services\Audit\ClubActivityLogExporter;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ClubActivityLogController extends Controller
 {
@@ -26,8 +30,8 @@ class ClubActivityLogController extends Controller
 
         $clubs = Club::query()
             ->orderBy('name')
-            ->get(['id', 'name'])
-            ->map(fn (Club $c) => ['id' => $c->id, 'name' => $c->name])
+            ->get(['id', 'name', 'slug'])
+            ->map(fn (Club $c) => ['id' => $c->id, 'name' => $c->name, 'slug' => $c->slug])
             ->values();
 
         if ($clubId === '' && $clubs->isNotEmpty()) {
@@ -67,7 +71,7 @@ class ClubActivityLogController extends Controller
                 });
             })
             ->orderByDesc('occurred_at')
-            ->limit(300);
+            ->limit(500);
 
         $rows = $query->get()->map(fn (ClubActivityLog $row) => [
             'id' => $row->id,
@@ -92,11 +96,14 @@ class ClubActivityLogController extends Controller
             ->pluck('action')
             ->values();
 
+        $dailyFiles = $this->listDailyFiles($clubId, $clubs);
+
         return Inertia::render('Platform/ClubActivityLog', [
             'groups' => $groups,
             'clubs' => $clubs,
             'users' => $users,
             'actions' => $actions,
+            'dailyFiles' => $dailyFiles,
             'filters' => [
                 'club_id' => $clubId,
                 'user_id' => $userId,
@@ -105,6 +112,80 @@ class ClubActivityLogController extends Controller
                 'q' => $q,
             ],
         ]);
+    }
+
+    public function export(Request $request, ClubActivityLogExporter $exporter): StreamedResponse
+    {
+        abort_unless($request->user()?->is_platform_admin, 403);
+
+        $clubId = trim((string) $request->query('club_id', ''));
+        abort_if($clubId === '', 422, 'Επιλέξτε σύλλογο.');
+
+        $rows = $exporter->queryRows(
+            clubId: $clubId,
+            userId: trim((string) $request->query('user_id', '')) ?: null,
+            action: trim((string) $request->query('action', '')) ?: null,
+            date: trim((string) $request->query('date', '')) ?: null,
+            q: trim((string) $request->query('q', '')) ?: null,
+        );
+
+        $csv = $exporter->toCsv($rows);
+        $filename = 'club-activity-'.$clubId.'-'.now()->format('Y-m-d_H-i').'.csv';
+
+        return response()->streamDownload(function () use ($csv) {
+            echo $csv;
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    public function downloadDaily(Request $request): HttpResponse|StreamedResponse
+    {
+        abort_unless($request->user()?->is_platform_admin, 403);
+
+        $clubId = trim((string) $request->query('club_id', ''));
+        $date = trim((string) $request->query('date', ''));
+        abort_if($clubId === '' || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $date), 422);
+
+        $club = Club::query()->findOrFail($clubId);
+        $slug = $club->slug ?: (string) $club->id;
+        $path = 'club-activity/'.$slug.'/'.$date.'.csv';
+
+        abort_unless(Storage::disk('local')->exists($path), 404);
+
+        return Storage::disk('local')->download($path, 'club-activity-'.$slug.'-'.$date.'.csv', [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    /**
+     * @param  Collection<int, array{id: string, name: string, slug?: string|null}>  $clubs
+     * @return list<array{date: string, path: string}>
+     */
+    private function listDailyFiles(string $clubId, Collection $clubs): array
+    {
+        if ($clubId === '') {
+            return [];
+        }
+        $club = $clubs->firstWhere('id', $clubId);
+        $slug = is_array($club) ? ($club['slug'] ?? $clubId) : $clubId;
+        $slug = $slug ?: $clubId;
+        $dir = 'club-activity/'.$slug;
+        if (! Storage::disk('local')->exists($dir)) {
+            return [];
+        }
+
+        return collect(Storage::disk('local')->files($dir))
+            ->filter(fn (string $path) => str_ends_with($path, '.csv'))
+            ->map(function (string $path) {
+                $base = basename($path, '.csv');
+
+                return ['date' => $base, 'path' => $path];
+            })
+            ->sortByDesc('date')
+            ->take(30)
+            ->values()
+            ->all();
     }
 
     /**
@@ -118,11 +199,9 @@ class ClubActivityLogController extends Controller
             ->map(function (Collection $items, string $date) {
                 $label = $date;
                 try {
-                    $label = Carbon::parse($date)
-                        ->locale('el')
-                        ->translatedFormat('l d/m/Y');
+                    $label = Carbon::parse($date)->locale('el')->translatedFormat('l d F Y');
                 } catch (\Throwable) {
-                    // keep raw date
+                    // keep raw
                 }
 
                 return [
