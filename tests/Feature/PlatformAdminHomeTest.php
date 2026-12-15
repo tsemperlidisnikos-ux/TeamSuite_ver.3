@@ -82,6 +82,42 @@ class PlatformAdminHomeTest extends TestCase
         $this->assertSame($defaults['admin'], $config['clubRolePermissions']['admin']);
     }
 
+    public function test_platform_admin_can_delete_income_description_and_it_stays_gone(): void
+    {
+        $user = User::factory()->create([
+            'password' => Hash::make('password'),
+            'email_verified_at' => now(),
+            'is_platform_admin' => true,
+            'active_club_id' => null,
+        ]);
+
+        $service = app(PlatformConfigService::class);
+        $defaults = $service->defaultIncomeDescriptions();
+        $category = 'ΕΙΣΙΤΗΡΙΑ ΑΓΩΝΩΝ';
+        $this->assertContains('ΕΙΣΙΤΗΡΙΟ ΕΝΗΛΙΚΩΝ', $defaults[$category]);
+
+        $withoutAdult = array_values(array_filter(
+            $defaults[$category],
+            fn (string $item): bool => $item !== 'ΕΙΣΙΤΗΡΙΟ ΕΝΗΛΙΚΩΝ',
+        ));
+
+        $this->actingAs($user)
+            ->post(route('platform.settings.update'), [
+                'incomeDescriptions' => array_merge($defaults, [
+                    $category => $withoutAdult,
+                ]),
+            ])
+            ->assertRedirect();
+
+        $config = $service->get();
+        $this->assertSame($withoutAdult, $config['incomeDescriptions'][$category]);
+        $this->assertNotContains('ΕΙΣΙΤΗΡΙΟ ΕΝΗΛΙΚΩΝ', $config['incomeDescriptions'][$category]);
+        $this->assertSame(
+            $defaults['ΧΟΡΗΓΙΕΣ'],
+            $config['incomeDescriptions']['ΧΟΡΗΓΙΕΣ'],
+        );
+    }
+
     public function test_platform_admin_can_save_finance_tabs_and_modules(): void
     {
         $club = Club::query()->create([

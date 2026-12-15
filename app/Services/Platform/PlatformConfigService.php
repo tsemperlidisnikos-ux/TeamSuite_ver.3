@@ -200,22 +200,21 @@ class PlatformConfigService
             is_array($stored['clubRolePermissions'] ?? null) ? $stored['clubRolePermissions'] : [],
         );
 
-        // Συμπλήρωση κατηγοριών/υποκατηγοριών που υπάρχουν στο TeamSuite αλλά λείπουν από παλιό config.
-        $config['incomeCategories'] = $this->mergeUniqueStrings(
-            $this->defaultIncomeCategories(),
-            is_array($config['incomeCategories'] ?? null) ? $config['incomeCategories'] : [],
-        );
-        $config['expenseCategories'] = $this->mergeUniqueStrings(
-            $this->defaultExpenseCategories(),
-            is_array($config['expenseCategories'] ?? null) ? $config['expenseCategories'] : [],
-        );
+        // Categories/descriptions: stored lists replace defaults per key so platform
+        // admin deletions persist (same leftover-index problem as clubRolePermissions).
+        $config['incomeCategories'] = array_key_exists('incomeCategories', $stored) && is_array($stored['incomeCategories'])
+            ? $this->sanitizeStringList($stored['incomeCategories'])
+            : $this->defaultIncomeCategories();
+        $config['expenseCategories'] = array_key_exists('expenseCategories', $stored) && is_array($stored['expenseCategories'])
+            ? $this->sanitizeStringList($stored['expenseCategories'])
+            : $this->defaultExpenseCategories();
         $config['incomeDescriptions'] = $this->mergeDescriptionMaps(
             $this->defaultIncomeDescriptions(),
-            is_array($config['incomeDescriptions'] ?? null) ? $config['incomeDescriptions'] : [],
+            is_array($stored['incomeDescriptions'] ?? null) ? $stored['incomeDescriptions'] : [],
         );
         $config['expenseDescriptions'] = $this->mergeDescriptionMaps(
             $this->defaultExpenseDescriptions(),
-            is_array($config['expenseDescriptions'] ?? null) ? $config['expenseDescriptions'] : [],
+            is_array($stored['expenseDescriptions'] ?? null) ? $stored['expenseDescriptions'] : [],
         );
 
         $config['backupSchedules'] = $this->sanitizeBackupSchedules(
@@ -265,6 +264,32 @@ class PlatformConfigService
                     ? $current['clubRolePermissions']
                     : $this->defaultRolePermissions(),
                 $patch['clubRolePermissions'],
+            );
+        }
+
+        if (isset($patch['incomeCategories']) && is_array($patch['incomeCategories'])) {
+            $next['incomeCategories'] = $this->sanitizeStringList($patch['incomeCategories']);
+        }
+
+        if (isset($patch['expenseCategories']) && is_array($patch['expenseCategories'])) {
+            $next['expenseCategories'] = $this->sanitizeStringList($patch['expenseCategories']);
+        }
+
+        if (isset($patch['incomeDescriptions']) && is_array($patch['incomeDescriptions'])) {
+            $next['incomeDescriptions'] = $this->mergeDescriptionMaps(
+                is_array($current['incomeDescriptions'] ?? null)
+                    ? $current['incomeDescriptions']
+                    : $this->defaultIncomeDescriptions(),
+                $patch['incomeDescriptions'],
+            );
+        }
+
+        if (isset($patch['expenseDescriptions']) && is_array($patch['expenseDescriptions'])) {
+            $next['expenseDescriptions'] = $this->mergeDescriptionMaps(
+                is_array($current['expenseDescriptions'] ?? null)
+                    ? $current['expenseDescriptions']
+                    : $this->defaultExpenseDescriptions(),
+                $patch['expenseDescriptions'],
             );
         }
 
@@ -670,15 +695,46 @@ class PlatformConfigService
     }
 
     /**
-     * @param  list<string>  $defaults
-     * @param  list<mixed>  $stored
-     * @return list<string>
+     * Overlay stored/patched category lists onto a base map.
+     * Categories present in $stored replace the base list entirely (deletes stick).
+     * Categories only in $base remain so new defaults still appear until customized.
+     *
+     * @param  array<string, list<string>>  $base
+     * @param  array<string, mixed>  $stored
+     * @return array<string, list<string>>
      */
-    private function mergeUniqueStrings(array $defaults, array $stored): array
+    private function mergeDescriptionMaps(array $base, array $stored): array
     {
         $out = [];
+        foreach ($base as $category => $values) {
+            if (! is_string($category) || $category === '') {
+                continue;
+            }
+            $out[$category] = $this->sanitizeStringList($values);
+        }
+
+        foreach ($stored as $category => $values) {
+            if (! is_string($category) || $category === '' || ! is_array($values)) {
+                continue;
+            }
+            $out[$category] = $this->sanitizeStringList($values);
+        }
+
+        return $out;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function sanitizeStringList(mixed $values): array
+    {
+        if (! is_array($values)) {
+            return [];
+        }
+
+        $out = [];
         $seen = [];
-        foreach ([...$defaults, ...$stored] as $item) {
+        foreach ($values as $item) {
             if (! is_string($item)) {
                 continue;
             }
@@ -688,30 +744,6 @@ class PlatformConfigService
             }
             $seen[$value] = true;
             $out[] = $value;
-        }
-
-        return $out;
-    }
-
-    /**
-     * @param  array<string, list<string>>  $defaults
-     * @param  array<string, mixed>  $stored
-     * @return array<string, list<string>>
-     */
-    private function mergeDescriptionMaps(array $defaults, array $stored): array
-    {
-        $out = $defaults;
-        foreach ($stored as $category => $values) {
-            if (! is_string($category) || $category === '' || ! is_array($values)) {
-                continue;
-            }
-            $merged = $this->mergeUniqueStrings(
-                is_array($defaults[$category] ?? null) ? $defaults[$category] : [],
-                $values,
-            );
-            if ($merged !== []) {
-                $out[$category] = $merged;
-            }
         }
 
         return $out;
