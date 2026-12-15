@@ -411,34 +411,38 @@ function EntryForm({
                         ))}
                     </select>
                 </TitleAnalysisRow>
-                <TitleAnalysisRow title="Ταμείο / λογαριασμός" htmlFor="entry-account">
-                    <select
-                        id="entry-account"
-                        className={inputClass}
-                        value={form.data.cash_account_id}
-                        onChange={(e) => form.setData('cash_account_id', e.target.value)}
-                    >
-                        <option value="">— χωρίς ταμείο —</option>
-                        {(accounts || []).map((a) => (
-                            <option key={a.id} value={a.id}>
-                                {a.name}
-                            </option>
-                        ))}
-                    </select>
-                </TitleAnalysisRow>
-                <TitleAnalysisRow title="ΦΠΑ %" htmlFor="entry-vat">
-                    <select
-                        id="entry-vat"
-                        className={inputClass}
-                        value={form.data.vat_rate}
-                        onChange={(e) => form.setData('vat_rate', e.target.value)}
-                    >
-                        <option value="0">0%</option>
-                        <option value="6">6%</option>
-                        <option value="13">13%</option>
-                        <option value="24">24%</option>
-                    </select>
-                </TitleAnalysisRow>
+                {!isCoachExpense ? (
+                    <>
+                        <TitleAnalysisRow title="Ταμείο / λογαριασμός" htmlFor="entry-account">
+                            <select
+                                id="entry-account"
+                                className={inputClass}
+                                value={form.data.cash_account_id}
+                                onChange={(e) => form.setData('cash_account_id', e.target.value)}
+                            >
+                                <option value="">— χωρίς ταμείο —</option>
+                                {(accounts || []).map((a) => (
+                                    <option key={a.id} value={a.id}>
+                                        {a.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </TitleAnalysisRow>
+                        <TitleAnalysisRow title="ΦΠΑ %" htmlFor="entry-vat">
+                            <select
+                                id="entry-vat"
+                                className={inputClass}
+                                value={form.data.vat_rate}
+                                onChange={(e) => form.setData('vat_rate', e.target.value)}
+                            >
+                                <option value="0">0%</option>
+                                <option value="6">6%</option>
+                                <option value="13">13%</option>
+                                <option value="24">24%</option>
+                            </select>
+                        </TitleAnalysisRow>
+                    </>
+                ) : null}
                 <TitleAnalysisRow title="Ποσό" htmlFor="entry-amount">
                     <div className="flex items-center gap-1">
                         <input
