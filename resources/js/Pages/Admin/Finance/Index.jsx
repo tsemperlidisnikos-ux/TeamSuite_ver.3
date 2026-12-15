@@ -169,19 +169,68 @@ const PAYMENT_METHOD_OPTIONS = [
     { value: 'other', label: 'Άλλο' },
 ];
 
-function EntryListToolbar({ total, count, onPrint }) {
+function entrySearchHaystack(row) {
+    return [
+        row.description,
+        row.notes,
+        row.clubName,
+        row.sport,
+        row.period,
+        row.date,
+        row.amount,
+    ]
+        .filter((value) => value !== null && value !== undefined && String(value).trim() !== '')
+        .join(' ')
+        .toLocaleLowerCase('el');
+}
+
+function matchesEntrySearch(row, query) {
+    const normalized = String(query || '')
+        .trim()
+        .toLocaleLowerCase('el');
+    if (!normalized) {
+        return true;
+    }
+
+    const haystack = entrySearchHaystack(row);
+    return normalized
+        .split(/\s+/)
+        .filter(Boolean)
+        .every((token) => haystack.includes(token));
+}
+
+function EntryDescriptionCell({ row }) {
+    return (
+        <div>
+            <div>{row.description || '—'}</div>
+            {row.notes ? <div className="mt-0.5 text-xs text-ts-muted">{row.notes}</div> : null}
+        </div>
+    );
+}
+
+function EntryListToolbar({ total, count, search, onSearchChange, onPrint }) {
     return (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-ts-border bg-ts-bg px-3 py-2 text-sm">
             <span className="text-ts-muted">
                 {count} εγγραφές · {euro(total)} €
             </span>
-            <button
-                type="button"
-                className="rounded-md border border-ts-border bg-ts-surface px-3 py-1.5 text-sm text-ts-fg-soft hover:bg-ts-hover"
-                onClick={onPrint}
-            >
-                Εκτύπωση
-            </button>
+            <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
+                <input
+                    type="search"
+                    value={search}
+                    onChange={(e) => onSearchChange(e.target.value)}
+                    placeholder="Αναζήτηση (π.χ. όνομα προπονητή, μισθός)…"
+                    className={`${inputClass} max-w-md`}
+                    aria-label="Αναζήτηση εγγραφών"
+                />
+                <button
+                    type="button"
+                    className="rounded-md border border-ts-border bg-ts-surface px-3 py-1.5 text-sm text-ts-fg-soft hover:bg-ts-hover"
+                    onClick={onPrint}
+                >
+                    Εκτύπωση
+                </button>
+            </div>
         </div>
     );
 }
@@ -656,7 +705,16 @@ function RevenuesPanel({
     accounts = [],
 }) {
     const isAthletePayments = subcategory === ATHLETE_SUBSCRIPTIONS;
-    const total = rows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
+    const [search, setSearch] = useState('');
+    useEffect(() => {
+        setSearch('');
+    }, [subcategory]);
+
+    const filteredRows = useMemo(
+        () => (rows || []).filter((row) => matchesEntrySearch(row, search)),
+        [rows, search],
+    );
+    const total = filteredRows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
 
     return (
         <div className="space-y-4">
@@ -705,18 +763,32 @@ function RevenuesPanel({
                 </Card>
             )}
 
-            <EntryListToolbar total={total} count={rows.length} onPrint={() => window.print()} />
+            <EntryListToolbar
+                total={total}
+                count={filteredRows.length}
+                search={search}
+                onSearchChange={setSearch}
+                onPrint={() => window.print()}
+            />
             <DataTable
                 columns={[
                     { key: 'date', label: 'Ημερομηνία', render: (row) => formatDate(row.date) },
-                    { key: 'description', label: 'Περιγραφή', render: (row) => row.description || '—' },
+                    {
+                        key: 'description',
+                        label: 'Περιγραφή',
+                        render: (row) => <EntryDescriptionCell row={row} />,
+                    },
                     { key: 'club', label: 'Σωματείο', render: (row) => row.clubName || '—' },
                     { key: 'sport', label: 'Άθλημα', render: (row) => row.sport || '—' },
                     { key: 'period', label: 'Περίοδος', render: (row) => row.period || '—' },
                     { key: 'amount', label: 'Ποσό', render: (row) => `${euro(row.amount)} €` },
                 ]}
-                rows={rows}
-                emptyMessage="Δεν υπάρχουν εγγραφές για αυτή την υποκατηγορία."
+                rows={filteredRows}
+                emptyMessage={
+                    search.trim()
+                        ? 'Καμία εγγραφή δεν ταιριάζει με την αναζήτηση.'
+                        : 'Δεν υπάρχουν εγγραφές για αυτή την υποκατηγορία.'
+                }
             />
         </div>
     );
@@ -1077,7 +1149,16 @@ function ExpensesPanel({
     accounts = [],
 }) {
     const isMatchForm = subcategory === 'ΑΓΩΝΕΣ';
-    const total = rows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
+    const [search, setSearch] = useState('');
+    useEffect(() => {
+        setSearch('');
+    }, [subcategory]);
+
+    const filteredRows = useMemo(
+        () => (rows || []).filter((row) => matchesEntrySearch(row, search)),
+        [rows, search],
+    );
+    const total = filteredRows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
 
     return (
         <div className="space-y-4">
@@ -1130,17 +1211,31 @@ function ExpensesPanel({
                 </Card>
             )}
 
-            <EntryListToolbar total={total} count={rows.length} onPrint={() => window.print()} />
+            <EntryListToolbar
+                total={total}
+                count={filteredRows.length}
+                search={search}
+                onSearchChange={setSearch}
+                onPrint={() => window.print()}
+            />
             <DataTable
                 columns={[
                     { key: 'date', label: 'Ημερομηνία', render: (row) => formatDate(row.date) },
-                    { key: 'description', label: 'Περιγραφή', render: (row) => row.description || '—' },
+                    {
+                        key: 'description',
+                        label: 'Περιγραφή',
+                        render: (row) => <EntryDescriptionCell row={row} />,
+                    },
                     { key: 'club', label: 'Σωματείο', render: (row) => row.clubName || '—' },
                     { key: 'sport', label: 'Άθλημα', render: (row) => row.sport || '—' },
                     { key: 'amount', label: 'Ποσό', render: (row) => `${euro(row.amount)} €` },
                 ]}
-                rows={rows}
-                emptyMessage="Δεν υπάρχουν εγγραφές για αυτή την υποκατηγορία."
+                rows={filteredRows}
+                emptyMessage={
+                    search.trim()
+                        ? 'Καμία εγγραφή δεν ταιριάζει με την αναζήτηση.'
+                        : 'Δεν υπάρχουν εγγραφές για αυτή την υποκατηγορία.'
+                }
             />
         </div>
     );

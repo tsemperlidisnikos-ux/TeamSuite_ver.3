@@ -143,6 +143,39 @@ class FinanceStubsTest extends TestCase
             );
     }
 
+    public function test_expense_rows_include_notes_for_search(): void
+    {
+        ['club' => $club, 'user' => $user] = $this->seedClub();
+
+        Expense::query()->withoutGlobalScopes()->create([
+            'id' => (string) Str::uuid(),
+            'club_id' => $club->id,
+            'amount' => 800,
+            'category' => 'ΠΡΟΠΟΝΗΤΕΣ / ΓΥΜΝΑΣΤΕΣ',
+            'description' => 'ΜΗΝΙΑΙΟΣ ΜΙΣΘΟΣ',
+            'occurred_on' => now()->toDateString(),
+            'meta' => [
+                'subcategory' => 'ΠΡΟΠΟΝΗΤΕΣ / ΓΥΜΝΑΣΤΕΣ',
+                'clubName' => 'Α.Σ. ΑΠΟΛΛΩΝΙΑΔΑ',
+                'sport' => 'Μπάσκετ',
+                'notes' => 'Παπαδόπουλος Νίκος',
+            ],
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('admin.finance.index', [
+                'tab' => 'expenses',
+                'expense_subcategory' => 'ΠΡΟΠΟΝΗΤΕΣ / ΓΥΜΝΑΣΤΕΣ',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Finance/Index')
+                ->has('expenseRows', 1)
+                ->where('expenseRows.0.description', 'ΜΗΝΙΑΙΟΣ ΜΙΣΘΟΣ')
+                ->where('expenseRows.0.notes', 'Παπαδόπουλος Νίκος')
+            );
+    }
+
     public function test_match_expense_store_persists_meta(): void
     {
         ['club' => $club, 'user' => $user] = $this->seedClub();
