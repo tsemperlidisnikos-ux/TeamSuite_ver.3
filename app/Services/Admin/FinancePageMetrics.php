@@ -417,7 +417,7 @@ class FinancePageMetrics
                 $mirroredPaymentKeys[$linkedId] = true;
             }
 
-            $name = trim((string) (($meta['surname'] ?? '').' '.($meta['firstName'] ?? $meta['first_name'] ?? '')));
+            $name = $this->personNameFromMeta($meta);
             $label = trim((string) ($revenue->description ?: ($subcategory === self::ATHLETE_SUBSCRIPTIONS ? 'ΜΗΝΙΑΙΑ ΣΥΝΔΡΟΜΗ' : $revSub)));
             if ($name !== '' && ! str_contains(mb_strtoupper($label), mb_strtoupper($name))) {
                 $label = $label.' – '.$name;
@@ -433,6 +433,7 @@ class FinancePageMetrics
                 'id' => (string) $revenue->id,
                 'date' => $this->entryDate($revenue->occurred_on, $meta),
                 'description' => $label !== '' ? $label : $revSub,
+                'personName' => $name,
                 'notes' => (string) ($meta['notes'] ?? ''),
                 'clubName' => (string) ($meta['clubName'] ?? ''),
                 'sport' => (string) ($meta['sport'] ?? ''),
@@ -476,6 +477,7 @@ class FinancePageMetrics
                     'id' => (string) $payment->id,
                     'date' => $this->paymentDate($payment),
                     'description' => $label !== '' ? $label : 'Πληρωμή αθλητή',
+                    'personName' => $name,
                     'notes' => (string) ($payment->comments ?? ''),
                     'clubName' => (string) ($meta['clubName'] ?? $meta['club_name'] ?? ''),
                     'sport' => (string) (($meta['sport'] ?? $meta['sports'][0] ?? '') ?: ''),
@@ -507,6 +509,7 @@ class FinancePageMetrics
                 'id' => (string) $expense->id,
                 'date' => $this->entryDate($expense->occurred_on, $meta),
                 'description' => (string) ($expense->description ?: $expSub),
+                'personName' => $this->personNameFromMeta($meta),
                 'notes' => (string) ($meta['notes'] ?? ''),
                 'clubName' => (string) ($meta['clubName'] ?? ''),
                 'sport' => (string) ($meta['sport'] ?? ''),
@@ -517,6 +520,19 @@ class FinancePageMetrics
         usort($rows, fn (array $a, array $b) => strcmp($b['date'], $a['date']));
 
         return $rows;
+    }
+
+    /**
+     * @param  array<string, mixed>  $meta
+     */
+    private function personNameFromMeta(array $meta): string
+    {
+        $name = trim((string) (($meta['surname'] ?? '').' '.($meta['firstName'] ?? $meta['first_name'] ?? '')));
+        if ($name !== '') {
+            return $name;
+        }
+
+        return trim((string) ($meta['personName'] ?? $meta['person_name'] ?? $meta['vendor'] ?? ''));
     }
 
     public function currentSeasonStartYear(?Carbon $anchor = null): int

@@ -158,7 +158,9 @@ class FinanceStubsTest extends TestCase
                 'subcategory' => 'ΠΡΟΠΟΝΗΤΕΣ / ΓΥΜΝΑΣΤΕΣ',
                 'clubName' => 'Α.Σ. ΑΠΟΛΛΩΝΙΑΔΑ',
                 'sport' => 'Μπάσκετ',
-                'notes' => 'Παπαδόπουλος Νίκος',
+                'surname' => 'Παπαδόπουλος',
+                'firstName' => 'Νίκος',
+                'notes' => 'Πληρωμή μετρητά',
             ],
         ]);
 
@@ -172,7 +174,8 @@ class FinanceStubsTest extends TestCase
                 ->component('Admin/Finance/Index')
                 ->has('expenseRows', 1)
                 ->where('expenseRows.0.description', 'ΜΗΝΙΑΙΟΣ ΜΙΣΘΟΣ')
-                ->where('expenseRows.0.notes', 'Παπαδόπουλος Νίκος')
+                ->where('expenseRows.0.personName', 'Παπαδόπουλος Νίκος')
+                ->where('expenseRows.0.notes', 'Πληρωμή μετρητά')
             );
     }
 

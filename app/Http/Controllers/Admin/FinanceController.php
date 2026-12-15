@@ -15,6 +15,7 @@ use App\Models\Sport;
 use App\Services\Admin\FinanceAnalysisMetrics;
 use App\Services\Admin\FinancePageMetrics;
 use App\Services\Platform\PlatformConfigService;
+use App\Support\PersonNameSplitter;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -194,6 +195,7 @@ class FinanceController extends Controller
             'cash_account_id' => 'nullable|uuid',
             'vat_rate' => 'nullable|numeric|min:0|max:100',
             'notes' => 'nullable|string|max:2000',
+            'person_name' => 'nullable|string|max:160',
         ]);
         $this->assertMonthOpen($request, $data['occurred_on'] ?? now()->toDateString());
 
@@ -205,14 +207,14 @@ class FinanceController extends Controller
             'description' => $data['description'] ?? null,
             'occurred_on' => $data['occurred_on'] ?? now()->toDateString(),
             'cash_account_id' => $data['cash_account_id'] ?? null,
-            'meta' => [
+            'meta' => array_merge([
                 'subcategory' => $data['subcategory'] ?? ($data['category'] ?? null),
                 'clubName' => $data['club_name'] ?? '',
                 'sport' => $data['sport'] ?? '',
                 'paymentMethod' => $data['payment_method'] ?? '',
                 'vatRate' => (float) ($data['vat_rate'] ?? 0),
                 'notes' => $data['notes'] ?? '',
-            ],
+            ], $this->personMetaFromInput($data['person_name'] ?? null)),
         ];
 
         Revenue::query()->withoutGlobalScopes()->create($payload);
@@ -234,6 +236,7 @@ class FinanceController extends Controller
             'cash_account_id' => 'nullable|uuid',
             'vat_rate' => 'nullable|numeric|min:0|max:100',
             'notes' => 'nullable|string|max:2000',
+            'person_name' => 'nullable|string|max:160',
             'match_details' => 'nullable|array',
             'match_details.sport' => 'nullable|string|max:120',
             'match_details.category' => 'nullable|string|max:120',
@@ -300,14 +303,14 @@ class FinanceController extends Controller
         $occurredOn = $data['occurred_on'] ?? now()->toDateString();
         $this->assertMonthOpen($request, $occurredOn);
 
-        $meta = [
+        $meta = array_merge([
             'subcategory' => $data['subcategory'] ?? ($data['category'] ?? null),
             'clubName' => $data['club_name'] ?? '',
             'sport' => $data['sport'] ?? '',
             'paymentMethod' => $data['payment_method'] ?? '',
             'vatRate' => (float) ($data['vat_rate'] ?? 0),
             'notes' => $data['notes'] ?? '',
-        ];
+        ], $this->personMetaFromInput($data['person_name'] ?? null));
         if ($matchDetails !== null) {
             $meta['matchDetails'] = $matchDetails;
         }
@@ -692,6 +695,24 @@ class FinanceController extends Controller
             + (float) ($details['otherExpenses'] ?? 0),
             2,
         );
+    }
+
+    /**
+     * @return array{surname?: string, firstName?: string}
+     */
+    private function personMetaFromInput(?string $personName): array
+    {
+        $trimmed = trim((string) $personName);
+        if ($trimmed === '') {
+            return [];
+        }
+
+        $parts = PersonNameSplitter::split($trimmed);
+
+        return [
+            'surname' => $parts['last_name'],
+            'firstName' => $parts['first_name'],
+        ];
     }
 
     private function assertMonthOpen(Request $request, string $date): void

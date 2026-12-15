@@ -172,6 +172,7 @@ const PAYMENT_METHOD_OPTIONS = [
 function entrySearchHaystack(row) {
     return [
         row.description,
+        row.personName,
         row.notes,
         row.clubName,
         row.sport,
@@ -250,6 +251,7 @@ function EntryForm({
         category: subcategory || categories[0] || '',
         subcategory: subcategory || categories[0] || '',
         description: '',
+        person_name: '',
         occurred_on: today,
         club_name: '',
         sport: '',
@@ -274,6 +276,7 @@ function EntryForm({
                         form.reset(
                             'amount',
                             'description',
+                            'person_name',
                             'notes',
                             'cash_account_id',
                             'occurred_on',
@@ -341,6 +344,16 @@ function EntryForm({
                         value={form.data.description}
                         onChange={(e) => form.setData('description', e.target.value)}
                         required
+                    />
+                </TitleAnalysisRow>
+                <TitleAnalysisRow title="Ονοματεπώνυμο" htmlFor="entry-person">
+                    <input
+                        id="entry-person"
+                        type="text"
+                        className={inputClass}
+                        placeholder="ΕΠΩΝΥΜΟ ΟΝΟΜΑ (π.χ. προπονητής)"
+                        value={form.data.person_name}
+                        onChange={(e) => form.setData('person_name', e.target.value)}
                     />
                 </TitleAnalysisRow>
                 <TitleAnalysisRow title="Τρόπος πληρωμής" htmlFor="entry-method">
@@ -777,6 +790,11 @@ function RevenuesPanel({
                         key: 'description',
                         label: 'Περιγραφή',
                         render: (row) => <EntryDescriptionCell row={row} />,
+                    },
+                    {
+                        key: 'person',
+                        label: 'Ονοματεπώνυμο',
+                        render: (row) => row.personName || '—',
                     },
                     { key: 'club', label: 'Σωματείο', render: (row) => row.clubName || '—' },
                     { key: 'sport', label: 'Άθλημα', render: (row) => row.sport || '—' },
@@ -1225,6 +1243,11 @@ function ExpensesPanel({
                         key: 'description',
                         label: 'Περιγραφή',
                         render: (row) => <EntryDescriptionCell row={row} />,
+                    },
+                    {
+                        key: 'person',
+                        label: 'Ονοματεπώνυμο',
+                        render: (row) => row.personName || '—',
                     },
                     { key: 'club', label: 'Σωματείο', render: (row) => row.clubName || '—' },
                     { key: 'sport', label: 'Άθλημα', render: (row) => row.sport || '—' },
