@@ -505,14 +505,24 @@ class FinancePageMetrics
             if ($expSub !== $subcategory) {
                 continue;
             }
+            $personName = $this->personNameFromMeta($meta);
+            $description = (string) ($expense->description ?: $expSub);
+            if (
+                $personName !== ''
+                && ! str_contains(mb_strtoupper($description), mb_strtoupper($personName))
+            ) {
+                $description = $description.' — '.$personName;
+            }
+
             $rows[] = [
                 'id' => (string) $expense->id,
                 'date' => $this->entryDate($expense->occurred_on, $meta),
-                'description' => (string) ($expense->description ?: $expSub),
-                'personName' => $this->personNameFromMeta($meta),
+                'description' => $description,
+                'personName' => $personName,
                 'notes' => (string) ($meta['notes'] ?? ''),
                 'clubName' => (string) ($meta['clubName'] ?? ''),
                 'sport' => (string) ($meta['sport'] ?? ''),
+                'className' => (string) ($meta['className'] ?? $meta['class_name'] ?? ''),
                 'amount' => (float) $expense->amount,
             ];
         }

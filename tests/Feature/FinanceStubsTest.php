@@ -173,7 +173,8 @@ class FinanceStubsTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Admin/Finance/Index')
                 ->has('expenseRows', 1)
-                ->where('expenseRows.0.description', 'ΜΗΝΙΑΙΟΣ ΜΙΣΘΟΣ')
+                ->has('coachOptions')
+                ->where('expenseRows.0.description', 'ΜΗΝΙΑΙΟΣ ΜΙΣΘΟΣ — Παπαδόπουλος Νίκος')
                 ->where('expenseRows.0.personName', 'Παπαδόπουλος Νίκος')
                 ->where('expenseRows.0.notes', 'Πληρωμή μετρητά')
             );

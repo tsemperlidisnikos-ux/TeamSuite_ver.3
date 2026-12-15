@@ -3,6 +3,7 @@ import { Head, router, useForm } from '@inertiajs/react';
 import { useEffect, useMemo, useState } from 'react';
 
 const ATHLETE_SUBSCRIPTIONS = 'ΣΥΝΔΡΟΜΕΣ ΑΘΛΗΤΩΝ';
+const COACH_EXPENSE_SUBCATEGORY = 'ΠΡΟΠΟΝΗΤΕΣ / ΓΥΜΝΑΣΤΕΣ';
 
 function euro(n) {
     return Number(n || 0).toLocaleString('el-GR', {
@@ -176,6 +177,7 @@ function entrySearchHaystack(row) {
         row.notes,
         row.clubName,
         row.sport,
+        row.className,
         row.period,
         row.date,
         row.amount,
@@ -209,7 +211,14 @@ function EntryDescriptionCell({ row }) {
     );
 }
 
-function EntryListToolbar({ total, count, search, onSearchChange, onPrint }) {
+function EntryListToolbar({
+    total,
+    count,
+    search,
+    onSearchChange,
+    onPrint,
+    searchPlaceholder = 'Αναζήτηση (π.χ. όνομα προπονητή, μισθός)…',
+}) {
     return (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-ts-border bg-ts-bg px-3 py-2 text-sm">
             <span className="text-ts-muted">
@@ -220,7 +229,7 @@ function EntryListToolbar({ total, count, search, onSearchChange, onPrint }) {
                     type="search"
                     value={search}
                     onChange={(e) => onSearchChange(e.target.value)}
-                    placeholder="Αναζήτηση (π.χ. όνομα προπονητή, μισθός)…"
+                    placeholder={searchPlaceholder}
                     className={`${inputClass} max-w-md`}
                     aria-label="Αναζήτηση εγγραφών"
                 />
@@ -244,14 +253,17 @@ function EntryForm({
     associationOptions = [],
     sportOptions = [],
     accounts = [],
+    coachOptions = [],
 }) {
     const today = new Date().toISOString().slice(0, 10);
+    const isCoachExpense = subcategory === COACH_EXPENSE_SUBCATEGORY;
     const form = useForm({
         amount: '',
         category: subcategory || categories[0] || '',
         subcategory: subcategory || categories[0] || '',
         description: '',
         person_name: '',
+        coach_id: '',
         occurred_on: today,
         club_name: '',
         sport: '',
@@ -277,6 +289,7 @@ function EntryForm({
                             'amount',
                             'description',
                             'person_name',
+                            'coach_id',
                             'notes',
                             'cash_account_id',
                             'occurred_on',
@@ -325,6 +338,32 @@ function EntryForm({
                         ))}
                     </select>
                 </TitleAnalysisRow>
+                {isCoachExpense ? (
+                    <TitleAnalysisRow title="Μητρώο" htmlFor="entry-coach">
+                        <select
+                            id="entry-coach"
+                            className={inputClass}
+                            value={form.data.coach_id}
+                            onChange={(e) => {
+                                const coachId = e.target.value;
+                                const coach = (coachOptions || []).find((item) => item.id === coachId);
+                                form.setData('coach_id', coachId);
+                                form.setData('person_name', coach?.label || '');
+                                if (coach?.sport && !form.data.sport) {
+                                    form.setData('sport', coach.sport);
+                                }
+                            }}
+                        >
+                            <option value="">Επιλέξτε προπονητή…</option>
+                            {(coachOptions || []).map((coach) => (
+                                <option key={coach.id} value={coach.id}>
+                                    {coach.label}
+                                    {coach.sport ? ` · ${coach.sport}` : ''}
+                                </option>
+                            ))}
+                        </select>
+                    </TitleAnalysisRow>
+                ) : null}
                 <TitleAnalysisRow title="Ημερομηνία" htmlFor="entry-date">
                     <input
                         id="entry-date"
@@ -340,22 +379,24 @@ function EntryForm({
                         id="entry-description"
                         type="text"
                         className={inputClass}
-                        placeholder="π.χ. Χορηγία"
+                        placeholder={isCoachExpense ? 'π.χ. ΜΗΝΙΑΙΟΣ ΜΙΣΘΟΣ' : 'π.χ. Χορηγία'}
                         value={form.data.description}
                         onChange={(e) => form.setData('description', e.target.value)}
                         required
                     />
                 </TitleAnalysisRow>
-                <TitleAnalysisRow title="Ονοματεπώνυμο" htmlFor="entry-person">
-                    <input
-                        id="entry-person"
-                        type="text"
-                        className={inputClass}
-                        placeholder="ΕΠΩΝΥΜΟ ΟΝΟΜΑ (π.χ. προπονητής)"
-                        value={form.data.person_name}
-                        onChange={(e) => form.setData('person_name', e.target.value)}
-                    />
-                </TitleAnalysisRow>
+                {!isCoachExpense ? (
+                    <TitleAnalysisRow title="Ονοματεπώνυμο" htmlFor="entry-person">
+                        <input
+                            id="entry-person"
+                            type="text"
+                            className={inputClass}
+                            placeholder="ΕΠΩΝΥΜΟ ΟΝΟΜΑ"
+                            value={form.data.person_name}
+                            onChange={(e) => form.setData('person_name', e.target.value)}
+                        />
+                    </TitleAnalysisRow>
+                ) : null}
                 <TitleAnalysisRow title="Τρόπος πληρωμής" htmlFor="entry-method">
                     <select
                         id="entry-method"
@@ -1165,8 +1206,10 @@ function ExpensesPanel({
     associationOptions = [],
     sportOptions = [],
     accounts = [],
+    coachOptions = [],
 }) {
     const isMatchForm = subcategory === 'ΑΓΩΝΕΣ';
+    const isCoachExpense = subcategory === COACH_EXPENSE_SUBCATEGORY;
     const [search, setSearch] = useState('');
     useEffect(() => {
         setSearch('');
@@ -1178,13 +1221,62 @@ function ExpensesPanel({
     );
     const total = filteredRows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
 
+    const columns = useMemo(() => {
+        const base = [
+            { key: 'date', label: 'Ημερομηνία', render: (row) => formatDate(row.date) },
+            {
+                key: 'description',
+                label: 'Περιγραφή',
+                render: (row) => <EntryDescriptionCell row={row} />,
+            },
+        ];
+
+        if (!isCoachExpense) {
+            base.push({
+                key: 'person',
+                label: 'Ονοματεπώνυμο',
+                render: (row) => row.personName || '—',
+            });
+        }
+
+        base.push(
+            { key: 'club', label: 'Σωματείο', render: (row) => row.clubName || '—' },
+            { key: 'sport', label: 'Άθλημα', render: (row) => row.sport || '—' },
+        );
+
+        if (isCoachExpense) {
+            base.push({
+                key: 'class',
+                label: 'Τμήμα',
+                render: (row) => row.className || '—',
+            });
+        }
+
+        base.push({
+            key: 'amount',
+            label: 'Ποσό',
+            render: (row) => `${euro(row.amount)} €`,
+        });
+
+        return base;
+    }, [isCoachExpense]);
+
     return (
         <div className="space-y-4">
             <SectionHeader
                 eyebrow="Κατηγορία"
                 title="ΕΞΟΔΑ"
-                description="Καταχώρηση εξόδων συλλόγου. Τα έξοδα αγώνων έχουν αναλυτική φόρμα."
-                aside={<StatPill label="Σύνολο υποκατηγορίας" value={`${euro(total)} €`} />}
+                description={
+                    isCoachExpense
+                        ? 'Μισθοί και έξοδα προπονητών / γυμναστών. Επίλεξε προπονητή από το μητρώο.'
+                        : 'Καταχώρηση εξόδων συλλόγου. Τα έξοδα αγώνων έχουν αναλυτική φόρμα.'
+                }
+                aside={
+                    <StatPill
+                        label={search.trim() ? 'Σύνολο φίλτρου' : 'Σύνολο υποκατηγορίας'}
+                        value={`${euro(total)} €`}
+                    />
+                }
             />
 
             <TitleAnalysisTable>
@@ -1219,12 +1311,13 @@ function ExpensesPanel({
                     <EntryForm
                         key={`expense-${subcategory}`}
                         routeName="admin.finance.expenses.store"
-                        label="Νέα καταχώρηση εξόδου"
+                        label={isCoachExpense ? 'Καταχώρηση εξόδου προπονητή' : 'Νέα καταχώρηση εξόδου'}
                         categories={categories}
                         subcategory={subcategory}
                         associationOptions={associationOptions}
                         sportOptions={sportOptions}
                         accounts={accounts}
+                        coachOptions={coachOptions}
                     />
                 </Card>
             )}
@@ -1235,24 +1328,14 @@ function ExpensesPanel({
                 search={search}
                 onSearchChange={setSearch}
                 onPrint={() => window.print()}
+                searchPlaceholder={
+                    isCoachExpense
+                        ? 'π.χ. επώνυμο προπονητή, μισθός, ποσό…'
+                        : 'Αναζήτηση (π.χ. όνομα, περιγραφή)…'
+                }
             />
             <DataTable
-                columns={[
-                    { key: 'date', label: 'Ημερομηνία', render: (row) => formatDate(row.date) },
-                    {
-                        key: 'description',
-                        label: 'Περιγραφή',
-                        render: (row) => <EntryDescriptionCell row={row} />,
-                    },
-                    {
-                        key: 'person',
-                        label: 'Ονοματεπώνυμο',
-                        render: (row) => row.personName || '—',
-                    },
-                    { key: 'club', label: 'Σωματείο', render: (row) => row.clubName || '—' },
-                    { key: 'sport', label: 'Άθλημα', render: (row) => row.sport || '—' },
-                    { key: 'amount', label: 'Ποσό', render: (row) => `${euro(row.amount)} €` },
-                ]}
+                columns={columns}
                 rows={filteredRows}
                 emptyMessage={
                     search.trim()
@@ -2123,6 +2206,7 @@ export default function Index({
     budget,
     associationOptions = [],
     sportOptions = [],
+    coachOptions = [],
     categories = {},
 }) {
     const visit = (next = {}) => {
@@ -2199,6 +2283,7 @@ export default function Index({
                     associationOptions={associationOptions}
                     sportOptions={sportOptions}
                     accounts={accounts}
+                    coachOptions={coachOptions}
                 />
             )}
 

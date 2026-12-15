@@ -9,6 +9,7 @@ use App\Models\AthleteTransaction;
 use App\Models\BudgetLine;
 use App\Models\CashAccount;
 use App\Models\ClosedFinanceMonth;
+use App\Models\Coach;
 use App\Models\Expense;
 use App\Models\Revenue;
 use App\Models\Sport;
@@ -153,6 +154,23 @@ class FinanceController extends Controller
             ->values()
             ->all();
 
+        $coachOptions = $this->clubQuery(Coach::class, $request)
+            ->where('is_active', true)
+            ->orderBy('last_name')
+            ->orderBy('first_name')
+            ->get(['id', 'first_name', 'last_name', 'sport'])
+            ->map(function (Coach $coach) {
+                $label = trim(($coach->last_name ?? '').' '.($coach->first_name ?? ''));
+
+                return [
+                    'id' => (string) $coach->id,
+                    'label' => $label !== '' ? $label : (string) $coach->id,
+                    'sport' => (string) ($coach->sport ?? ''),
+                ];
+            })
+            ->values()
+            ->all();
+
         return Inertia::render('Admin/Finance/Index', [
             'tab' => $tab,
             'tabs' => $tabs,
@@ -171,6 +189,7 @@ class FinanceController extends Controller
             'budget' => $pageMetrics->budget($clubId, $seasonStart),
             'associationOptions' => $associationOptions,
             'sportOptions' => $sportOptions,
+            'coachOptions' => $coachOptions,
             'categories' => [
                 'income' => array_values(array_unique(array_merge(
                     [FinancePageMetrics::ATHLETE_SUBSCRIPTIONS],
@@ -237,6 +256,7 @@ class FinanceController extends Controller
             'vat_rate' => 'nullable|numeric|min:0|max:100',
             'notes' => 'nullable|string|max:2000',
             'person_name' => 'nullable|string|max:160',
+            'coach_id' => 'nullable|uuid',
             'match_details' => 'nullable|array',
             'match_details.sport' => 'nullable|string|max:120',
             'match_details.category' => 'nullable|string|max:120',
@@ -303,6 +323,16 @@ class FinanceController extends Controller
         $occurredOn = $data['occurred_on'] ?? now()->toDateString();
         $this->assertMonthOpen($request, $occurredOn);
 
+        $personMeta = $this->personMetaFromCoachOrInput(
+            $request,
+            $data['coach_id'] ?? null,
+            $data['person_name'] ?? null,
+        );
+        if (($data['sport'] ?? '') === '' && isset($personMeta['sport']) && $personMeta['sport'] !== '') {
+            $data['sport'] = $personMeta['sport'];
+        }
+        unset($personMeta['sport']);
+
         $meta = array_merge([
             'subcategory' => $data['subcategory'] ?? ($data['category'] ?? null),
             'clubName' => $data['club_name'] ?? '',
@@ -310,7 +340,7 @@ class FinanceController extends Controller
             'paymentMethod' => $data['payment_method'] ?? '',
             'vatRate' => (float) ($data['vat_rate'] ?? 0),
             'notes' => $data['notes'] ?? '',
-        ], $this->personMetaFromInput($data['person_name'] ?? null));
+        ], $personMeta);
         if ($matchDetails !== null) {
             $meta['matchDetails'] = $matchDetails;
         }
@@ -713,6 +743,27 @@ class FinanceController extends Controller
             'surname' => $parts['last_name'],
             'firstName' => $parts['first_name'],
         ];
+    }
+
+    /**
+     * @return array{surname?: string, firstName?: string, coachId?: string, sport?: string}
+     */
+    private function personMetaFromCoachOrInput(Request $request, ?string $coachId, ?string $personName): array
+    {
+        $coachId = is_string($coachId) ? trim($coachId) : '';
+        if ($coachId !== '') {
+            $coach = $this->clubQuery(Coach::class, $request)->find($coachId);
+            if ($coach) {
+                return [
+                    'surname' => (string) ($coach->last_name ?? ''),
+                    'firstName' => (string) ($coach->first_name ?? ''),
+                    'coachId' => (string) $coach->id,
+                    'sport' => (string) ($coach->sport ?? ''),
+                ];
+            }
+        }
+
+        return $this->personMetaFromInput($personName);
     }
 
     private function assertMonthOpen(Request $request, string $date): void
