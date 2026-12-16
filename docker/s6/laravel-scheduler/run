@@ -1,0 +1,4 @@
+#!/command/with-contenv sh
+cd /var/www/html || exit 1
+# Container USER is already www-data; do not call s6-setuidgid (EPERM).
+exec php /var/www/html/artisan schedule:work --verbose --no-interaction

@@ -63,6 +63,12 @@ COPY docker/s6/laravel-queue/type /etc/s6-overlay/s6-rc.d/laravel-queue/type
 COPY docker/s6/laravel-queue/dependencies.d /etc/s6-overlay/s6-rc.d/laravel-queue/dependencies.d
 RUN touch /etc/s6-overlay/user-bundles.d/user/contents.d/laravel-queue
 
+# Scheduler for ClubBackupJob, daily activity CSV export, fees, etc.
+COPY --chmod=755 docker/s6/laravel-scheduler/run /etc/s6-overlay/s6-rc.d/laravel-scheduler/run
+COPY docker/s6/laravel-scheduler/type /etc/s6-overlay/s6-rc.d/laravel-scheduler/type
+COPY docker/s6/laravel-scheduler/dependencies.d /etc/s6-overlay/s6-rc.d/laravel-scheduler/dependencies.d
+RUN touch /etc/s6-overlay/user-bundles.d/user/contents.d/laravel-scheduler
+
 RUN mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
     && chown -R www-data:www-data storage bootstrap/cache \
     && chmod -R ug+rwx storage bootstrap/cache
