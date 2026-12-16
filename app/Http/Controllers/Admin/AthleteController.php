@@ -290,6 +290,36 @@ class AthleteController extends Controller
             }
         }
 
+        $bits = [];
+        if (! empty($data['status'])) {
+            $bits[] = 'status='.$data['status'];
+        }
+        if (! empty($data['sport'])) {
+            $bits[] = 'sport='.$data['sport'];
+        }
+        if (! empty($data['gender'])) {
+            $bits[] = 'gender='.$data['gender'];
+        }
+        if (array_key_exists('health_card', $data) && $data['health_card'] !== null && $data['health_card'] !== '') {
+            $bits[] = 'health_card='.(filter_var($data['health_card'], FILTER_VALIDATE_BOOLEAN) ? 'ναι' : 'όχι');
+        }
+        if (array_key_exists('class_id', $data) && $data['class_id'] !== null && $data['class_id'] !== '') {
+            $bits[] = 'class_id='.$data['class_id'];
+        }
+
+        app(ClubActivityLogger::class)->record(
+            $clubId,
+            'athlete.bulk_update',
+            'Μαζική ενημέρωση αθλητών',
+            $athletes->count().' αθλητές · '.(implode(' · ', $bits) ?: 'χωρίς πεδία'),
+            'athlete',
+            null,
+            [
+                'ids' => $athletes->pluck('id')->values()->all(),
+                'fields' => $bits,
+            ],
+        );
+
         return back()->with('success', 'Μαζική αλλαγή: ενημερώθηκαν '.$athletes->count().' αθλητές.');
     }
 
@@ -348,6 +378,17 @@ class AthleteController extends Controller
         $app->update(['status' => 'approved']);
 
         $this->logChange($request, $athlete, 'created', null, 'Έγκριση αίτησης εγγραφής');
+
+        $name = trim($athlete->last_name.' '.$athlete->first_name);
+        app(ClubActivityLogger::class)->record(
+            $clubId,
+            'registration.approve',
+            'Ενέκρινε αίτηση εγγραφής',
+            $name.' · αίτηση #'.$app->id.($force ? ' · με force' : ''),
+            'registration',
+            (string) $app->id,
+            ['athlete_id' => $athlete->id, 'force' => $force],
+        );
 
         return redirect()
             ->route('admin.athletes.show', $athlete->id)

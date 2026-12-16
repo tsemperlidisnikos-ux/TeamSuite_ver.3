@@ -286,9 +286,14 @@ class UpgradeModulesTest extends TestCase
             ])
             ->assertRedirect(route('admin.settings.backup.index'));
 
+        // deletedStudentIds soft-deletes a3; living athletes must be 2.
         $this->assertSame(
             2,
-            Athlete::query()->withoutGlobalScopes()->where('club_id', 'club-legacy-001')->count()
+            Athlete::query()
+                ->withoutGlobalScopes()
+                ->where('club_id', 'club-legacy-001')
+                ->whereNull('deleted_at')
+                ->count()
         );
     }
 }

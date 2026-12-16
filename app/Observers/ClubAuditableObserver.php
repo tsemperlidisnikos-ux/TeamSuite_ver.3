@@ -2,28 +2,76 @@
 
 namespace App\Observers;
 
+use App\Models\AcademyClass;
+use App\Models\Association;
+use App\Models\Athlete;
+use App\Models\AthleteTransaction;
+use App\Models\Attendance;
+use App\Models\BudgetLine;
+use App\Models\ClosedFinanceMonth;
+use App\Models\ClubMember;
+use App\Models\ClubSeason;
+use App\Models\Coach;
+use App\Models\DiscountReason;
+use App\Models\DocumentProtocolEntry;
+use App\Models\Expense;
+use App\Models\Facility;
+use App\Models\FeeChargeTemplate;
+use App\Models\GalleryPhoto;
+use App\Models\ParentAthleteLink;
+use App\Models\PartnerBusiness;
+use App\Models\ProgressReport;
+use App\Models\ReceiptIssue;
+use App\Models\RegistrationApplication;
+use App\Models\RentalBooking;
+use App\Models\Revenue;
+use App\Models\ScheduleSlot;
+use App\Models\Sport;
+use App\Models\SportMatch;
+use App\Models\StaffMember;
+use App\Models\StockMovement;
+use App\Models\Training;
+use App\Models\WarehouseProduct;
 use App\Services\Audit\ClubActivityLogger;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 
 class ClubAuditableObserver
 {
-    /** @var array<class-string<Model>, array{label: string, type: string}> */
-    /** Models with rich manual logs (athlete/announcement/rental) are omitted to avoid duplicates. */
+    /**
+     * Models with rich manual logs (athlete/announcement/rental) are omitted to avoid duplicates.
+     *
+     * @var array<class-string<Model>, array{label: string, type: string}>
+     */
     private const MODELS = [
-        \App\Models\AthleteTransaction::class => ['label' => 'συναλλαγής', 'type' => 'transaction'],
-        \App\Models\AcademyClass::class => ['label' => 'τμήματος', 'type' => 'class'],
-        \App\Models\Training::class => ['label' => 'προπόνησης', 'type' => 'training'],
-        \App\Models\Attendance::class => ['label' => 'παρουσίας', 'type' => 'attendance'],
-        \App\Models\SportMatch::class => ['label' => 'αγώνα', 'type' => 'match'],
-        \App\Models\Facility::class => ['label' => 'γηπέδου', 'type' => 'facility'],
-        \App\Models\Coach::class => ['label' => 'προπονητή', 'type' => 'coach'],
-        \App\Models\StaffMember::class => ['label' => 'προσωπικού', 'type' => 'staff'],
-        \App\Models\ClubMember::class => ['label' => 'μέλους', 'type' => 'member'],
-        \App\Models\WarehouseProduct::class => ['label' => 'προϊόντος αποθήκης', 'type' => 'warehouse'],
-        \App\Models\FeeChargeTemplate::class => ['label' => 'προτύπου χρέωσης', 'type' => 'fee_template'],
-        \App\Models\Revenue::class => ['label' => 'εσόδου', 'type' => 'revenue'],
-        \App\Models\Expense::class => ['label' => 'εξόδου', 'type' => 'expense'],
+        AthleteTransaction::class => ['label' => 'συναλλαγής', 'type' => 'transaction'],
+        AcademyClass::class => ['label' => 'τμήματος', 'type' => 'class'],
+        Training::class => ['label' => 'προπόνησης', 'type' => 'training'],
+        Attendance::class => ['label' => 'παρουσίας', 'type' => 'attendance'],
+        SportMatch::class => ['label' => 'αγώνα', 'type' => 'match'],
+        Facility::class => ['label' => 'γηπέδου', 'type' => 'facility'],
+        Coach::class => ['label' => 'προπονητή', 'type' => 'coach'],
+        StaffMember::class => ['label' => 'προσωπικού', 'type' => 'staff'],
+        ClubMember::class => ['label' => 'μέλους', 'type' => 'member'],
+        WarehouseProduct::class => ['label' => 'προϊόντος αποθήκης', 'type' => 'warehouse'],
+        FeeChargeTemplate::class => ['label' => 'προτύπου χρέωσης', 'type' => 'fee_template'],
+        Revenue::class => ['label' => 'εσόδου', 'type' => 'revenue'],
+        Expense::class => ['label' => 'εξόδου', 'type' => 'expense'],
+        ScheduleSlot::class => ['label' => 'προγράμματος', 'type' => 'schedule'],
+        Sport::class => ['label' => 'αθλήματος', 'type' => 'sport'],
+        Association::class => ['label' => 'σωματείου', 'type' => 'association'],
+        PartnerBusiness::class => ['label' => 'συνεργάτη', 'type' => 'partner'],
+        DocumentProtocolEntry::class => ['label' => 'πρωτοκόλλου', 'type' => 'protocol'],
+        RegistrationApplication::class => ['label' => 'αίτησης εγγραφής', 'type' => 'registration'],
+        ParentAthleteLink::class => ['label' => 'σύνδεσης γονέα', 'type' => 'parent_link'],
+        StockMovement::class => ['label' => 'κίνησης αποθήκης', 'type' => 'stock'],
+        GalleryPhoto::class => ['label' => 'φωτογραφίας', 'type' => 'photo'],
+        DiscountReason::class => ['label' => 'λόγου έκπτωσης', 'type' => 'discount'],
+        BudgetLine::class => ['label' => 'γραμμής προϋπολογισμού', 'type' => 'budget'],
+        ClosedFinanceMonth::class => ['label' => 'κλεισίματος μήνα', 'type' => 'finance_month'],
+        ReceiptIssue::class => ['label' => 'απόδειξης', 'type' => 'receipt'],
+        ClubSeason::class => ['label' => 'σεζόν', 'type' => 'season'],
+        ProgressReport::class => ['label' => 'αναφοράς προόδου', 'type' => 'progress'],
     ];
 
     public function created(Model $model): void
@@ -69,7 +117,7 @@ class ClubAuditableObserver
         if ($changes !== []) {
             $bits = [];
             foreach (array_slice($changes, 0, 12, true) as $field => $newValue) {
-                if (in_array($field, ['password', 'remember_token', 'meta'], true)) {
+                if (in_array($field, ['password', 'remember_token', 'meta', 'smtp', 'sms', 'push', 'viva', 'stripe', 'eurobank'], true)) {
                     continue;
                 }
                 $old = $model->getOriginal($field);
@@ -87,6 +135,7 @@ class ClubAuditableObserver
             Str::limit($description, 2000, '…'),
             $meta['type'],
             (string) $model->getKey(),
+            $changes === [] ? [] : ['changed_fields' => array_keys($changes)],
         );
     }
 
@@ -102,14 +151,30 @@ class ClubAuditableObserver
 
     private function subjectLabel(Model $model): string
     {
-        if ($model instanceof \App\Models\Athlete) {
+        if ($model instanceof Athlete) {
             return trim(($model->last_name ?? '').' '.($model->first_name ?? ''));
         }
-        if ($model instanceof \App\Models\AthleteTransaction) {
+        if ($model instanceof AthleteTransaction) {
             $type = $model->type === 'payment' ? 'πληρωμή' : ($model->type === 'charge' ? 'χρέωση' : (string) $model->type);
             $amount = number_format((float) ($model->amount ?? 0), 2, ',', '.');
 
             return $type.' '.$amount.' € · μήνας '.((string) ($model->month ?? '—')).'/'.((string) ($model->year ?? '—'));
+        }
+        if ($model instanceof Revenue || $model instanceof Expense) {
+            $amount = number_format((float) ($model->amount ?? 0), 2, ',', '.');
+            $cat = (string) ($model->category ?? '');
+            $desc = (string) ($model->description ?? '');
+
+            return trim($amount.' €'.($cat !== '' ? ' · '.$cat : '').($desc !== '' ? ' · '.$desc : ''));
+        }
+        if ($model instanceof Coach || $model instanceof StaffMember) {
+            return trim(($model->last_name ?? '').' '.($model->first_name ?? ''));
+        }
+        if ($model instanceof RegistrationApplication) {
+            $snap = is_array($model->form_snapshot) ? $model->form_snapshot : [];
+            $name = trim(($snap['last_name'] ?? $snap['lastName'] ?? '').' '.($snap['first_name'] ?? $snap['firstName'] ?? ''));
+
+            return ($name !== '' ? $name.' · ' : '').'κατάσταση '.((string) ($model->status ?? '—'));
         }
         if (isset($model->name) && is_string($model->name) && $model->name !== '') {
             return $model->name;
@@ -117,10 +182,10 @@ class ClubAuditableObserver
         if (isset($model->title) && is_string($model->title) && $model->title !== '') {
             return $model->title;
         }
-        if ($model instanceof \App\Models\SportMatch) {
+        if ($model instanceof SportMatch) {
             return trim((string) ($model->opponent ?? $model->getAttribute('opponent') ?? 'Αγώνας'));
         }
-        if ($model instanceof \App\Models\RentalBooking) {
+        if ($model instanceof RentalBooking) {
             return trim((string) ($model->customer_name ?? 'Κράτηση'));
         }
 

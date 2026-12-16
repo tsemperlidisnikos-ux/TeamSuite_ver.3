@@ -20,6 +20,7 @@ use App\Models\RentalSetting;
 use App\Models\SizeChart;
 use App\Models\Sport;
 use App\Models\User;
+use App\Services\Audit\ClubActivityLogger;
 use App\Services\Gdpr\GdprSubjectExportService;
 use App\Services\Mail\ClubSmtpMailer;
 use App\Services\Platform\PlatformConfigService;
@@ -60,6 +61,7 @@ class SettingsController extends Controller
         'terms',
         'amka',
         'backup',
+        'activity',
     ];
 
     private const ROLES = [
@@ -332,6 +334,17 @@ class SettingsController extends Controller
             'custom_charge_label' => $data['custom_charge_label'] ?? '',
         ]);
         $settings->save();
+
+        app(ClubActivityLogger::class)->record(
+            $club->id,
+            'settings.club_update',
+            'Ενημέρωσε στοιχεία συλλόγου',
+            $club->name
+                .($logo !== null && $logo->isValid() ? ' · νέο λογότυπο' : '')
+                .($request->boolean('remove_logo') ? ' · αφαίρεση λογοτύπου' : ''),
+            'settings',
+            $club->id,
+        );
 
         return $this->backTab('club', 'Οι ρυθμίσεις συλλόγου αποθηκεύτηκαν.');
     }
@@ -660,6 +673,21 @@ class SettingsController extends Controller
 
         $this->syncCoachUserLink($club, $user, $data['role'], $data['coach_id'] ?? null);
 
+        app(ClubActivityLogger::class)->record(
+            $club->id,
+            'user.create',
+            'Πρόσθεσε χρήστη συλλόγου',
+            $user->name.' · '.$user->email.' · ρόλος '.$data['role']
+                .' · δικαιώματα: '.(implode(', ', $permissions) ?: '—'),
+            'user',
+            (string) $user->id,
+            [
+                'role' => $data['role'],
+                'permissions' => $permissions,
+                'is_active' => $request->has('is_active') ? $request->boolean('is_active') : true,
+            ],
+        );
+
         return $this->backTab('users', 'Ο χρήστης αποθηκεύτηκε.');
     }
 
@@ -700,6 +728,22 @@ class SettingsController extends Controller
 
         $this->syncCoachUserLink($club, $user, $data['role'], $data['coach_id'] ?? null);
 
+        app(ClubActivityLogger::class)->record(
+            $club->id,
+            'user.update',
+            'Ενημέρωσε χρήστη συλλόγου',
+            $user->name.' · '.$user->email.' · ρόλος '.$data['role']
+                .' · δικαιώματα: '.(implode(', ', $permissions) ?: '—')
+                .(! empty($data['password']) ? ' · άλλαξε κωδικό' : ''),
+            'user',
+            (string) $user->id,
+            [
+                'role' => $data['role'],
+                'permissions' => $permissions,
+                'password_changed' => ! empty($data['password']),
+            ],
+        );
+
         return $this->backTab('users', 'Ο χρήστης ενημερώθηκε.');
     }
 
@@ -708,7 +752,17 @@ class SettingsController extends Controller
         $club = $this->clubModel($request);
         $this->assertCanManageClubUsers($request, $club);
         abort_if($request->user()?->id === $id, 422, 'Δεν μπορείτε να αφαιρέσετε τον εαυτό σας.');
+        $removed = $club->users()->where('users.id', $id)->first();
         $club->users()->detach($id);
+
+        app(ClubActivityLogger::class)->record(
+            $club->id,
+            'user.remove',
+            'Αφαίρεσε χρήστη από τον σύλλογο',
+            ($removed?->name ?? 'User #'.$id).' · '.($removed?->email ?? ''),
+            'user',
+            (string) $id,
+        );
 
         return $this->backTab('users', 'Ο χρήστης αφαιρέθηκε από τον σύλλογο.');
     }

@@ -26,6 +26,7 @@ const MORE_TABS = [
     { id: 'terms', label: 'Όροι' },
     { id: 'amka', label: 'GDPR' },
     { id: 'backup', label: 'Αντίγραφο ασφαλείας' },
+    { id: 'activity', label: 'Ημερολόγιο κινήσεων' },
 ];
 
 const field =
@@ -76,6 +77,10 @@ export default function Index({
     const setTab = (id) => {
         if (id === 'backup') {
             router.get(route('admin.settings.backup.index'));
+            return;
+        }
+        if (id === 'activity') {
+            router.get(route('admin.activity.index'));
             return;
         }
         if (id === 'receipts') {

@@ -40,6 +40,7 @@ final class ClubModuleAccess
         'admin.prints' => 'prints',
         'admin.settings' => 'settings',
         'admin.receipts' => 'settings',
+        'admin.activity' => 'settings',
         'admin.setup' => 'settings',
     ];
 

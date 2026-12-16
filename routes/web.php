@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\AthleteController;
 use App\Http\Controllers\Admin\AttendanceController;
 use App\Http\Controllers\Admin\BackupRestoreController;
 use App\Http\Controllers\Admin\CalendarController;
+use App\Http\Controllers\Admin\ClubActivityController;
 use App\Http\Controllers\Admin\ClubMemberController;
 use App\Http\Controllers\Admin\ClubSetupController;
 use App\Http\Controllers\Admin\CoachController;
@@ -235,6 +236,9 @@ Route::middleware(['auth', 'verified', 'club', 'club.module'])->group(function (
     Route::post('/admin/settings/backup/preview', [BackupRestoreController::class, 'preview'])->name('admin.settings.backup.preview');
     Route::post('/admin/settings/backup/restore', [BackupRestoreController::class, 'restore'])->name('admin.settings.backup.restore');
     Route::post('/admin/settings/backup/confirm', [BackupRestoreController::class, 'restore'])->name('admin.settings.backup.confirm');
+
+    Route::get('/admin/activity', [ClubActivityController::class, 'index'])->name('admin.activity.index');
+    Route::get('/admin/activity/export', [ClubActivityController::class, 'export'])->name('admin.activity.export');
 
     /*
     | TeamSuite path aliases (1:1 URLs from legacy app).

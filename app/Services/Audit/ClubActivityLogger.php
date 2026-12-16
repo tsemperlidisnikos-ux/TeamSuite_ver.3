@@ -78,6 +78,22 @@ class ClubActivityLogger
                 }
             }
 
+            if ($user && ! isset($meta['actor_role'])) {
+                $membership = $user->relationLoaded('clubs')
+                    ? $user->clubs->firstWhere('id', $clubId)
+                    : $user->clubs()->where('clubs.id', $clubId)->first();
+                $role = $membership?->pivot?->role;
+                if (is_string($role) && $role !== '') {
+                    $meta['actor_role'] = $role;
+                } elseif ($user->is_platform_admin) {
+                    $meta['actor_role'] = 'platform_admin';
+                }
+            }
+
+            if ($user && ! isset($meta['actor_email']) && is_string($user->email)) {
+                $meta['actor_email'] = $user->email;
+            }
+
             ClubActivityLog::query()->create([
                 'club_id' => $clubId,
                 'user_id' => $user?->id,

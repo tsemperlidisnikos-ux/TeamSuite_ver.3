@@ -86,13 +86,20 @@ class RentController extends Controller
         $viva = is_array($clubSettings?->viva) ? $clubSettings->viva : [];
         $payOnline = (bool) ($viva['enabled'] ?? false);
 
+        $heroImageUrl = ClubPublicMedia::publicUrl($rulesPayload['heroImageUrl']);
+        if ($heroImageUrl === null) {
+            $heroImageUrl = collect($facilities)
+                ->pluck('photoUrl')
+                ->first(fn ($url) => is_string($url) && $url !== '');
+        }
+
         return Inertia::render('Public/Rent', [
             'club' => [
                 'id' => $club->id,
                 'name' => $club->name,
                 'slug' => $club->slug,
                 'logo_url' => $club->logo_path ? Storage::disk('public')->url($club->logo_path) : null,
-                'heroImageUrl' => ClubPublicMedia::publicUrl($rulesPayload['heroImageUrl']),
+                'heroImageUrl' => $heroImageUrl,
                 'notes' => $rulesPayload['notes'],
             ],
             'publicEnabled' => $publicEnabled,

@@ -127,6 +127,19 @@ final class Roles
         return $isPlatformAdmin;
     }
 
+    /**
+     * Club activity / audit log (who changed what).
+     * Platform admin, club admin, and secretariat may view their club's trail.
+     */
+    public static function canViewClubActivity(bool $isPlatformAdmin, ?string $clubRole): bool
+    {
+        if ($isPlatformAdmin) {
+            return true;
+        }
+
+        return in_array($clubRole, [self::ADMIN, self::SECRETARIAT], true);
+    }
+
     public static function canManageRegistrationForms(bool $isPlatformAdmin, ?string $clubRole): bool
     {
         if ($isPlatformAdmin) {

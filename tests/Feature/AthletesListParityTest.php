@@ -108,6 +108,7 @@ class AthletesListParityTest extends TestCase
     public function test_bulk_status_update(): void
     {
         ['club' => $club, 'user' => $user] = $this->seedClubUser();
+        $user->forceFill(['is_platform_admin' => true])->save();
 
         $a = Athlete::query()->withoutGlobalScopes()->create([
             'id' => (string) Str::uuid(),

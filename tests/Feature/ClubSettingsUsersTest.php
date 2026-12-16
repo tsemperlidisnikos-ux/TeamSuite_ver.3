@@ -91,7 +91,8 @@ class ClubSettingsUsersTest extends TestCase
         $permissions = is_string($pivot?->permissions)
             ? json_decode($pivot->permissions, true)
             : ($pivot?->permissions ?? []);
-        $this->assertSame(['dashboard', 'calendar', 'athletes'], array_values($permissions));
+        // Coaches always receive announcements (portal/admin send access).
+        $this->assertSame(['dashboard', 'calendar', 'athletes', 'announcements'], array_values($permissions));
 
         $this->assertSame($created->id, $coach->fresh()->user_id);
     }
