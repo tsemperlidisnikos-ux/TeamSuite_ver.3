@@ -26,6 +26,7 @@ class PlatformSettingsController extends Controller
             'clubHeaderTitles.*' => ['nullable', 'string', 'max:120'],
             'financeTabs' => ['sometimes', 'array'],
             'financeTabs.*' => ['string'],
+            'ownFinanceIncludeAthleteSubscriptions' => ['sometimes', 'boolean'],
             'defaultAcademyModules' => ['sometimes', 'array'],
             'defaultAcademyModules.*' => ['string'],
             'academyModulesByClub' => ['sometimes', 'array'],

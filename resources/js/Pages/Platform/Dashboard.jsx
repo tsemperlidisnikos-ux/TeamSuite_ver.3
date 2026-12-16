@@ -951,6 +951,29 @@ export default function Dashboard({
                                         </label>
                                     ))}
                                 </div>
+                                <div className="mt-5 rounded-lg border border-ts-border bg-ts-bg p-3">
+                                    <p className="mb-2 text-sm font-medium text-ts-fg">
+                                        Συνδρομές αθλητών σε «μόνο δικές μου»
+                                    </p>
+                                    <p className="mb-3 text-sm text-ts-muted">
+                                        Από προεπιλογή, χρήστες με όριο «μόνο δικές μου κινήσεις» (π.χ.
+                                        γραμματεία) δεν βλέπουν τις συνδρομές αθλητών στα Οικονομικά.
+                                        Ενεργοποιήστε για να εμφανίζονται ξανά.
+                                    </p>
+                                    <label className="flex items-center justify-between gap-3 text-sm text-ts-fg-soft">
+                                        <span>Εμφάνιση συνδρομών αθλητών στη γραμματεία με «μόνο δικές μου»</span>
+                                        <input
+                                            type="checkbox"
+                                            checked={!!form.data.ownFinanceIncludeAthleteSubscriptions}
+                                            onChange={(e) =>
+                                                form.setData(
+                                                    'ownFinanceIncludeAthleteSubscriptions',
+                                                    e.target.checked,
+                                                )
+                                            }
+                                        />
+                                    </label>
+                                </div>
                                 <button type="button" className={`${btn} mt-3`} onClick={() => save()} disabled={form.processing}>
                                     Αποθήκευση καρτελών
                                 </button>

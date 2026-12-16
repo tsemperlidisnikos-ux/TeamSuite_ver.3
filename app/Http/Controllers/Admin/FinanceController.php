@@ -62,12 +62,9 @@ class FinanceController extends Controller
         $clubId = $this->clubId($request);
         $analysisData = $analysis->forClub($clubId, $day);
 
-        $incomeCategories = $config->get()['incomeCategories'] ?? [];
-        $expenseCategories = $config->get()['expenseCategories'] ?? [];
-        $revenueSubcategory = (string) $request->query(
-            'revenue_subcategory',
-            $incomeCategories[0] ?? FinancePageMetrics::ATHLETE_SUBSCRIPTIONS,
-        );
+        $platformConfig = $config->get();
+        $incomeCategories = $platformConfig['incomeCategories'] ?? [];
+        $expenseCategories = $platformConfig['expenseCategories'] ?? [];
         $expenseSubcategory = (string) $request->query(
             'expense_subcategory',
             $expenseCategories[0] ?? 'ΑΓΩΝΕΣ',
@@ -76,6 +73,15 @@ class FinanceController extends Controller
         $user = $request->user();
         $club = $request->attributes->get('currentClub') ?? $user?->activeClub;
         $ownFinanceOnly = (bool) $user?->seesOnlyOwnFinanceEntries($club);
+        $includeAthleteSubscriptions = (bool) ($platformConfig['ownFinanceIncludeAthleteSubscriptions'] ?? false);
+        $showAthleteSubscriptions = ! $ownFinanceOnly || $includeAthleteSubscriptions;
+        $defaultRevenueSubcategory = $showAthleteSubscriptions
+            ? ($incomeCategories[0] ?? FinancePageMetrics::ATHLETE_SUBSCRIPTIONS)
+            : ($incomeCategories[0] ?? 'ΑΛΛΟ');
+        $revenueSubcategory = (string) $request->query('revenue_subcategory', $defaultRevenueSubcategory);
+        if (! $showAthleteSubscriptions && $revenueSubcategory === FinancePageMetrics::ATHLETE_SUBSCRIPTIONS) {
+            $revenueSubcategory = $defaultRevenueSubcategory;
+        }
 
         // Prefer occurred_on: imported TeamSuite rows often have null created_at, so latest() alone is unstable.
         $revenuesQuery = $this->clubQuery(Revenue::class, $request)
@@ -96,12 +102,26 @@ class FinanceController extends Controller
                 ->where(fn ($row) => (string) ($row->created_by ?? '') === (string) $user->id)
                 ->values();
         }
-        $payments = AthleteTransaction::query()->withoutGlobalScopes()
-            ->where('club_id', $clubId)
-            ->where('type', 'payment')
-            ->latest()
-            ->limit(10_000)
-            ->get();
+        if (! $showAthleteSubscriptions) {
+            // Hide mirrored athlete-fee ledger rows as well as live payment bridges.
+            $revenuesQuery = $revenuesQuery
+                ->reject(function ($row) {
+                    $meta = is_array($row->meta ?? null) ? $row->meta : [];
+                    $linked = (string) ($meta['linkedTransactionId'] ?? $meta['linked_transaction_id'] ?? '');
+                    $sub = (string) (($meta['subcategory'] ?? null) ?: $row->category);
+
+                    return $linked !== '' || $sub === FinancePageMetrics::ATHLETE_SUBSCRIPTIONS;
+                })
+                ->values();
+        }
+        $payments = $showAthleteSubscriptions
+            ? AthleteTransaction::query()->withoutGlobalScopes()
+                ->where('club_id', $clubId)
+                ->where('type', 'payment')
+                ->latest()
+                ->limit(10_000)
+                ->get()
+            : collect();
 
         $seasonStart = (int) $request->query(
             'season',
@@ -201,11 +221,13 @@ class FinanceController extends Controller
             'coachOptions' => $coachOptions,
             'categories' => [
                 'income' => array_values(array_unique(array_merge(
-                    [FinancePageMetrics::ATHLETE_SUBSCRIPTIONS],
+                    $showAthleteSubscriptions ? [FinancePageMetrics::ATHLETE_SUBSCRIPTIONS] : [],
                     $incomeCategories,
                 ))),
                 'expense' => $expenseCategories,
             ],
+            'ownFinanceOnly' => $ownFinanceOnly,
+            'showAthleteSubscriptions' => $showAthleteSubscriptions,
         ]);
     }
 

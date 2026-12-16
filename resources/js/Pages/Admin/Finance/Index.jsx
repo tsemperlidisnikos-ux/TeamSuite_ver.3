@@ -761,6 +761,7 @@ function RevenuesPanel({
     associationOptions = [],
     sportOptions = [],
     accounts = [],
+    showAthleteSubscriptions = true,
 }) {
     const isAthletePayments = subcategory === ATHLETE_SUBSCRIPTIONS;
     const [search, setSearch] = useState('');
@@ -779,7 +780,11 @@ function RevenuesPanel({
             <SectionHeader
                 eyebrow="Κατηγορία"
                 title="ΕΣΟΔΑ"
-                description="Καταχώρηση εσόδων συλλόγου ανά υποκατηγορία, μαζί με αυτόματες πληρωμές αθλητών (εγγραφές, συνδρομές, κάρτες διαρκείας)."
+                description={
+                    showAthleteSubscriptions
+                        ? 'Καταχώρηση εσόδων συλλόγου ανά υποκατηγορία, μαζί με αυτόματες πληρωμές αθλητών (εγγραφές, συνδρομές, κάρτες διαρκείας).'
+                        : 'Καταχώρηση εσόδων συλλόγου ανά υποκατηγορία. Οι συνδρομές αθλητών δεν εμφανίζονται στο όριο «μόνο δικές μου».'
+                }
                 aside={<StatPill label="Σύνολο υποκατηγορίας" value={`${euro(total)} €`} />}
             />
 
@@ -2212,6 +2217,7 @@ export default function Index({
     sportOptions = [],
     coachOptions = [],
     categories = {},
+    showAthleteSubscriptions = true,
 }) {
     const visit = (next = {}) => {
         router.get(
@@ -2275,6 +2281,7 @@ export default function Index({
                     associationOptions={associationOptions}
                     sportOptions={sportOptions}
                     accounts={accounts}
+                    showAthleteSubscriptions={showAthleteSubscriptions}
                 />
             )}
 

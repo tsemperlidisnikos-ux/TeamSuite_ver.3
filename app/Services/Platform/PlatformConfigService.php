@@ -24,6 +24,8 @@ class PlatformConfigService
             'clubHeaderTitles' => [],
             'clubAppLogos' => [],
             'financeTabs' => array_column($this->financeTabsCatalog(), 'id'),
+            // When false (default), users with «μόνο δικές μου» do not see athlete subscription payments in Οικονομικά.
+            'ownFinanceIncludeAthleteSubscriptions' => false,
             'academyModulesByClub' => [],
             'defaultAcademyModules' => $modules,
             'clubRolePermissions' => $this->defaultRolePermissions(),
@@ -239,6 +241,13 @@ class PlatformConfigService
         if (isset($patch['financeTabs']) && is_array($patch['financeTabs'])) {
             $allowed = array_column($this->financeTabsCatalog(), 'id');
             $next['financeTabs'] = array_values(array_intersect($patch['financeTabs'], $allowed)) ?: $allowed;
+        }
+
+        if (array_key_exists('ownFinanceIncludeAthleteSubscriptions', $patch)) {
+            $next['ownFinanceIncludeAthleteSubscriptions'] = filter_var(
+                $patch['ownFinanceIncludeAthleteSubscriptions'],
+                FILTER_VALIDATE_BOOLEAN,
+            );
         }
 
         if (isset($patch['defaultAcademyModules']) && is_array($patch['defaultAcademyModules'])) {

@@ -3,10 +3,13 @@
 namespace Tests\Feature;
 
 use App\Models\Athlete;
+use App\Models\AthleteTransaction;
 use App\Models\Club;
 use App\Models\Expense;
 use App\Models\Revenue;
 use App\Models\User;
+use App\Services\Admin\FinancePageMetrics;
+use App\Services\Platform\PlatformConfigService;
 use App\Support\Roles;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -147,6 +150,99 @@ class HighPriorityParityGatesTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->has('revenues', 1)
                 ->has('expenses', 0)
+            );
+    }
+
+    public function test_own_finance_hides_athlete_subscriptions_by_default(): void
+    {
+        ['club' => $club, 'user' => $secretariat] = $this->seedClubUser(Roles::SECRETARIAT, false, true);
+
+        $athlete = Athlete::query()->withoutGlobalScopes()->create([
+            'id' => (string) Str::uuid(),
+            'club_id' => $club->id,
+            'first_name' => 'Γιάννης',
+            'last_name' => 'Παπαδόπουλος',
+            'status' => 'active',
+            'gdpr_consent' => 'pending',
+        ]);
+
+        AthleteTransaction::query()->withoutGlobalScopes()->create([
+            'id' => (string) Str::uuid(),
+            'club_id' => $club->id,
+            'athlete_id' => $athlete->id,
+            'type' => 'payment',
+            'amount' => 40,
+            'month' => 10,
+            'year' => 2026,
+            'comments' => 'ΜΗΝΙΑΙΑ ΣΥΝΔΡΟΜΗ',
+        ]);
+
+        Revenue::query()->withoutGlobalScopes()->create([
+            'id' => (string) Str::uuid(),
+            'club_id' => $club->id,
+            'created_by' => $secretariat->id,
+            'amount' => 15,
+            'occurred_on' => now()->toDateString(),
+            'category' => 'ΑΛΛΟ',
+            'description' => 'Γραφική ύλη',
+        ]);
+
+        $response = $this->actingAs($secretariat)
+            ->get(route('admin.finance.index', [
+                'tab' => 'revenues',
+                'revenue_subcategory' => FinancePageMetrics::ATHLETE_SUBSCRIPTIONS,
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('showAthleteSubscriptions', false)
+                ->where('ownFinanceOnly', true)
+                ->has('revenueRows', 0)
+            );
+
+        $income = $response->original->getData()['page']['props']['categories']['income'] ?? [];
+        $this->assertFalse(
+            in_array(FinancePageMetrics::ATHLETE_SUBSCRIPTIONS, $income, true),
+            'ΣΥΝΔΡΟΜΕΣ ΑΘΛΗΤΩΝ must stay hidden for own-finance users by default',
+        );
+    }
+
+    public function test_pa_can_enable_athlete_subscriptions_for_own_finance_users(): void
+    {
+        ['club' => $club, 'user' => $secretariat] = $this->seedClubUser(Roles::SECRETARIAT, false, true);
+
+        app(PlatformConfigService::class)->update([
+            'ownFinanceIncludeAthleteSubscriptions' => true,
+        ]);
+
+        $athlete = Athlete::query()->withoutGlobalScopes()->create([
+            'id' => (string) Str::uuid(),
+            'club_id' => $club->id,
+            'first_name' => 'Μαρία',
+            'last_name' => 'Νικολάου',
+            'status' => 'active',
+            'gdpr_consent' => 'pending',
+        ]);
+
+        AthleteTransaction::query()->withoutGlobalScopes()->create([
+            'id' => (string) Str::uuid(),
+            'club_id' => $club->id,
+            'athlete_id' => $athlete->id,
+            'type' => 'payment',
+            'amount' => 50,
+            'month' => 11,
+            'year' => 2026,
+            'comments' => 'ΜΗΝΙΑΙΑ ΣΥΝΔΡΟΜΗ',
+        ]);
+
+        $this->actingAs($secretariat)
+            ->get(route('admin.finance.index', [
+                'tab' => 'revenues',
+                'revenue_subcategory' => FinancePageMetrics::ATHLETE_SUBSCRIPTIONS,
+            ]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('showAthleteSubscriptions', true)
+                ->has('revenueRows', 1)
             );
     }
 
