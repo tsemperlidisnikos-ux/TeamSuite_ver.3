@@ -38,10 +38,13 @@ class FinanceBackfillTimestampsCommand extends Command
             return self::SUCCESS;
         }
 
-        $driver = DB::connection()->getDriverName();
-        $createdExpr = $driver === 'pgsql'
-            ? 'COALESCE(occurred_on::timestamp, NOW())'
-            : 'COALESCE(occurred_on, CURRENT_TIMESTAMP)';
+        // Some imports stored year 0026 instead of 2026; skip invalid dates.
+        $createdExpr = 'CASE
+            WHEN occurred_on IS NOT NULL
+                AND YEAR(occurred_on) BETWEEN 2000 AND 2100
+            THEN TIMESTAMP(occurred_on)
+            ELSE CURRENT_TIMESTAMP
+        END';
 
         $updatedRevenues = $revenueQuery->update([
             'created_at' => DB::raw($createdExpr),
