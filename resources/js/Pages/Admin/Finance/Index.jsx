@@ -2228,7 +2228,7 @@ export default function Index({
                 reports_to: reports?.dateTo,
                 ...next,
             },
-            { preserveState: true, replace: true },
+            { preserveScroll: true, replace: true },
         );
     };
 

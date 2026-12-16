@@ -77,8 +77,17 @@ class FinanceController extends Controller
         $club = $request->attributes->get('currentClub') ?? $user?->activeClub;
         $ownFinanceOnly = (bool) $user?->seesOnlyOwnFinanceEntries($club);
 
-        $revenuesQuery = $this->clubQuery(Revenue::class, $request)->latest()->limit(10_000)->get();
-        $expensesQuery = $this->clubQuery(Expense::class, $request)->latest()->limit(10_000)->get();
+        // Prefer occurred_on: imported TeamSuite rows often have null created_at, so latest() alone is unstable.
+        $revenuesQuery = $this->clubQuery(Revenue::class, $request)
+            ->orderByDesc('occurred_on')
+            ->orderByDesc('id')
+            ->limit(10_000)
+            ->get();
+        $expensesQuery = $this->clubQuery(Expense::class, $request)
+            ->orderByDesc('occurred_on')
+            ->orderByDesc('id')
+            ->limit(10_000)
+            ->get();
         if ($ownFinanceOnly && $user) {
             $revenuesQuery = $revenuesQuery
                 ->where(fn ($row) => (string) ($row->created_by ?? '') === (string) $user->id)

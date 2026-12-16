@@ -75,17 +75,34 @@ class FinanceAnalysisMetrics
             'monthlySeries' => $this->monthlySeries($paidRevenues, $expenses, $day),
             'revenueByCategory' => $this->categoryBreakdown(
                 $paidRevenues->map(fn (Revenue $revenue) => [
-                    'category' => trim((string) ($revenue->category ?: 'Χωρίς κατηγορία')) ?: 'Χωρίς κατηγορία',
+                    'category' => $this->ledgerCategoryLabel($revenue->meta ?? [], $revenue->category),
                     'amount' => (float) $revenue->amount,
                 ])
             ),
             'expenseByCategory' => $this->categoryBreakdown(
                 $expenses->map(fn (Expense $expense) => [
-                    'category' => trim((string) ($expense->category ?: 'Χωρίς κατηγορία')) ?: 'Χωρίς κατηγορία',
+                    'category' => $this->ledgerCategoryLabel($expense->meta ?? [], $expense->category),
                     'amount' => (float) $expense->amount,
                 ])
             ),
         ];
+    }
+
+    /**
+     * Prefer Greek subcategory from meta (TeamSuite import) over legacy English category codes.
+     *
+     * @param  array<string, mixed>  $meta
+     */
+    private function ledgerCategoryLabel(array $meta, mixed $fallbackCategory): string
+    {
+        $subcategory = trim((string) ($meta['subcategory'] ?? ''));
+        if ($subcategory !== '') {
+            return $subcategory;
+        }
+
+        $fallback = trim((string) ($fallbackCategory ?: ''));
+
+        return $fallback !== '' ? $fallback : 'Χωρίς κατηγορία';
     }
 
     /**
