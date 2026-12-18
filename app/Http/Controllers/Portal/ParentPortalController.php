@@ -11,10 +11,12 @@ use App\Models\Club;
 use App\Models\ClubSetting;
 use App\Models\Facility;
 use App\Models\ParentAthleteLink;
+use App\Models\ProgressReport;
 use App\Models\Scopes\ClubScope;
 use App\Models\SportMatch;
 use App\Models\Training;
 use App\Services\Payments\OnlineCheckoutService;
+use App\Support\ProgressRating;
 use App\Support\Roles;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -150,6 +152,8 @@ class ParentPortalController extends Controller
             'receipts' => $paymentHistory
                 ->filter(fn (array $row) => filled($row['receipt_number'] ?? null))
                 ->values(),
+            'progress_reports' => $this->familyProgressReports($clubId, $athleteIds),
+            'progress_skill_labels' => ProgressRating::skillLabels(),
             'clubName' => $club instanceof Club ? (string) $club->name : '',
             'clubLogoUrl' => $club instanceof Club && $club->logo_path
                 ? Storage::disk('public')->url($club->logo_path)
@@ -157,6 +161,29 @@ class ParentPortalController extends Controller
             'today' => $today,
             'tab' => $tab,
         ]);
+    }
+
+    /**
+     * @param  Collection<int, string>  $athleteIds
+     * @return list<array<string, mixed>>
+     */
+    private function familyProgressReports(?string $clubId, Collection $athleteIds): array
+    {
+        if (! $clubId || $athleteIds->isEmpty()) {
+            return [];
+        }
+
+        return ProgressReport::query()->withoutGlobalScopes()
+            ->where('club_id', $clubId)
+            ->whereIn('athlete_id', $athleteIds)
+            ->latest('report_date')
+            ->latest('id')
+            ->limit(40)
+            ->get()
+            ->map(fn (ProgressReport $report) => ProgressRating::toArray($report))
+            ->filter(fn (array $row) => (bool) ($row['visible_to_family'] ?? true))
+            ->values()
+            ->all();
     }
 
     public function submitAbsence(Request $request): RedirectResponse

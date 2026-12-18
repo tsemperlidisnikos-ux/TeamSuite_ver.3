@@ -1,9 +1,11 @@
 import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
+import { ProgressReportCard } from '@/Components/ProgressSkills';
 
 const TABS = [
     { id: 'home', label: 'Αρχική' },
     { id: 'schedule', label: 'Πρόγραμμα' },
+    { id: 'progress', label: 'Πρόοδος' },
     { id: 'card', label: 'Κάρτα' },
     { id: 'announcements', label: 'Ανακοινώσεις' },
 ];
@@ -20,6 +22,8 @@ export default function AthleteHome({
     trainings = [],
     announcements = [],
     attendanceStats = { present: 0, absent: 0, rate: 0 },
+    progress_reports = [],
+    progress_skill_labels = {},
 }) {
     const [tab, setTab] = useState('home');
     const name = athlete
@@ -105,6 +109,29 @@ export default function AthleteHome({
                         ))}
                         {!trainings.length && (
                             <p className="text-sm text-ts-muted">Κενό πρόγραμμα.</p>
+                        )}
+                    </section>
+                )}
+
+                {tab === 'progress' && athlete && (
+                    <section>
+                        <h2 className="mb-2 text-sm font-semibold text-ts-muted">
+                            Αξιολογήσεις προόδου
+                        </h2>
+                        {(progress_reports || []).length === 0 ? (
+                            <p className="text-sm text-ts-muted">
+                                Δεν υπάρχουν ακόμη αξιολογήσεις από τους προπονητές.
+                            </p>
+                        ) : (
+                            <ul className="space-y-3">
+                                {progress_reports.map((report) => (
+                                    <ProgressReportCard
+                                        key={report.id}
+                                        report={report}
+                                        labels={progress_skill_labels}
+                                    />
+                                ))}
+                            </ul>
                         )}
                     </section>
                 )}

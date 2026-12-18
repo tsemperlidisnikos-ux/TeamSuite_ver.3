@@ -78,6 +78,7 @@ Route::middleware(['auth', 'verified', 'club', 'club.module'])->group(function (
     Route::patch('/admin/athletes/{id}', [AthleteController::class, 'update'])->name('admin.athletes.update');
     Route::delete('/admin/athletes/{id}', [AthleteController::class, 'destroy'])->name('admin.athletes.destroy');
     Route::post('/admin/athletes/{id}/progress', [AthleteController::class, 'storeProgress'])->name('admin.athletes.progress.store');
+    Route::delete('/admin/athletes/{id}/progress/{progressId}', [AthleteController::class, 'destroyProgress'])->name('admin.athletes.progress.destroy');
 
     // Attendance grid
     Route::get('/admin/attendance', [AttendanceController::class, 'index'])->name('admin.attendance.index');
@@ -339,6 +340,9 @@ Route::middleware('auth')->group(function () {
     Route::post('/app/coach/announcements', [CoachPortalController::class, 'storeAnnouncement'])
         ->middleware('throttle:20,1')
         ->name('portal.coach.announcements.store');
+    Route::post('/app/coach/progress', [CoachPortalController::class, 'storeProgress'])
+        ->middleware('throttle:60,1')
+        ->name('portal.coach.progress.store');
     Route::get('/app/athlete', AthletePortalController::class)->name('portal.athlete');
 });
 

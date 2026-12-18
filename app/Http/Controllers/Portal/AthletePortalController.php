@@ -7,8 +7,10 @@ use App\Models\Announcement;
 use App\Models\Athlete;
 use App\Models\AthleteTransaction;
 use App\Models\Attendance;
+use App\Models\ProgressReport;
 use App\Models\Scopes\ClubScope;
 use App\Models\Training;
+use App\Support\ProgressRating;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -83,6 +85,18 @@ class AthletePortalController extends Controller
                 ->values()
             : collect();
 
+        $progressReports = $athlete
+            ? ProgressReport::query()->withoutGlobalScopes()
+                ->where('athlete_id', $athlete->id)
+                ->latest('report_date')
+                ->latest('id')
+                ->limit(20)
+                ->get()
+                ->map(fn (ProgressReport $report) => ProgressRating::toArray($report))
+                ->filter(fn (array $row) => (bool) ($row['visible_to_family'] ?? true))
+                ->values()
+            : collect();
+
         return Inertia::render('Portals/AthleteHome', [
             'athlete' => $athlete ? [
                 'id' => $athlete->id,
@@ -96,6 +110,8 @@ class AthletePortalController extends Controller
             'trainings' => $trainings,
             'announcements' => $announcements,
             'attendanceStats' => $attendanceStats,
+            'progress_reports' => $progressReports,
+            'progress_skill_labels' => ProgressRating::skillLabels(),
         ]);
     }
 }

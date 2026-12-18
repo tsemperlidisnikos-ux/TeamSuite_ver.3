@@ -1,5 +1,6 @@
 import PaymentReceiptModal, { draftFromTransaction } from '@/Components/PaymentReceiptModal';
 import PortalPushOptIn from '@/Components/PortalPushOptIn';
+import { ProgressReportCard } from '@/Components/ProgressSkills';
 import {
     BalanceBadge,
     PortalBottomTabs,
@@ -25,6 +26,7 @@ import { useEffect, useMemo, useState } from 'react';
 const TABS = [
     { id: 'overview', label: 'Αρχική', glyph: '▦' },
     { id: 'schedule', label: 'Πρόγραμμα', glyph: '📅' },
+    { id: 'progress', label: 'Πρόοδος', glyph: '★' },
     { id: 'payments', label: 'Πληρωμές', glyph: '💳' },
     { id: 'documents', label: 'Έγγραφα', glyph: '📄' },
 ];
@@ -54,6 +56,8 @@ export default function ParentHome({
     recent_attendance = [],
     payment_history = [],
     receipts = [],
+    progress_reports = [],
+    progress_skill_labels = {},
     clubName = '',
     clubLogoUrl = null,
     today = new Date().toISOString().slice(0, 10),
@@ -461,6 +465,35 @@ export default function ParentHome({
                             )}
                         </PortalPanel>
                     </>
+                ) : null}
+
+                {tab === 'progress' && athletes.length > 0 ? (
+                    <PortalPanel title="Αξιολογήσεις προόδου" icon="★">
+                        {(progress_reports || []).length === 0 ? (
+                            <p className="text-sm text-ts-muted">
+                                Δεν υπάρχουν ακόμη αξιολογήσεις από τους προπονητές.
+                            </p>
+                        ) : (
+                            <ul className="space-y-3">
+                                {progress_reports.map((report) => {
+                                    const athlete = athletes.find(
+                                        (a) => a.id === report.athlete_id,
+                                    );
+                                    const name = athlete
+                                        ? `${athlete.last_name || ''} ${athlete.first_name || ''}`.trim()
+                                        : null;
+                                    return (
+                                        <ProgressReportCard
+                                            key={report.id}
+                                            report={report}
+                                            labels={progress_skill_labels}
+                                            athleteName={name}
+                                        />
+                                    );
+                                })}
+                            </ul>
+                        )}
+                    </PortalPanel>
                 ) : null}
 
                 {tab === 'payments' && athletes.length > 0 ? (

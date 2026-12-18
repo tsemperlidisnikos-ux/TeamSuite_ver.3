@@ -1,5 +1,10 @@
 import PortalPushOptIn from '@/Components/PortalPushOptIn';
 import {
+    ProgressReportCard,
+    SkillInputs,
+    StarScore,
+} from '@/Components/ProgressSkills';
+import {
     PortalBottomTabs,
     PortalPanel,
     PortalPillTabs,
@@ -13,15 +18,19 @@ import {
     initials,
 } from '@/lib/portalFormat';
 import { applyPortalChrome } from '@/utils/portalApp';
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useState } from 'react';
 
 const TABS = [
     { id: 'home', label: 'Αρχική', glyph: '▦' },
     { id: 'schedule', label: 'Πρόγραμμα', glyph: '📅' },
     { id: 'attendance', label: 'Παρουσίες', glyph: '✓' },
+    { id: 'ratings', label: 'Αξιολογήσεις', glyph: '★' },
     { id: 'announcements', label: 'Ανακοινώσεις', glyph: '📢' },
 ];
+
+const fieldClass =
+    'mt-1 w-full rounded-md border border-ts-border bg-ts-surface px-2 py-1.5 text-sm text-ts-fg';
 
 function upcomingLine(t) {
     const d = t.starts_at ? new Date(t.starts_at) : null;
@@ -115,6 +124,9 @@ export default function CoachHome({
     attendance_today = {},
     attendance_date = null,
     today = new Date().toISOString().slice(0, 10),
+    progress_reports = [],
+    progress_latest_by_athlete = {},
+    progress_skill_labels = {},
 }) {
     const flash = usePage().props.flash;
     const pageErrors = usePage().props.errors || {};
@@ -135,6 +147,22 @@ export default function CoachHome({
     const [annSendSms, setAnnSendSms] = useState(false);
     const [annSendPush, setAnnSendPush] = useState(false);
     const [annSending, setAnnSending] = useState(false);
+    const [ratingAthleteId, setRatingAthleteId] = useState('');
+    const ratingForm = useForm({
+        athlete_id: '',
+        report_date: today,
+        title: '',
+        rating: '3',
+        body: '',
+        skills: {
+            technique: '',
+            physical: '',
+            tactical: '',
+            attitude: '',
+            effort: '',
+        },
+        visible_to_family: true,
+    });
 
     const audienceAthletes = audience_options.athletes ?? [];
     const audienceCoaches = audience_options.coaches ?? [];
@@ -164,6 +192,19 @@ export default function CoachHome({
     const activeClassId = classId && classes.some((c) => c.id === classId) ? classId : classes[0]?.id || '';
     const roster = roster_by_class[activeClassId] || [];
     const attendanceForClass = attendance_today[activeClassId] || {};
+    const ratingAthlete =
+        roster.find((a) => a.id === (ratingAthleteId || ratingForm.data.athlete_id)) || null;
+    const recentReportsForClass = useMemo(() => {
+        const ids = new Set(roster.map((a) => a.id));
+        return (progress_reports || []).filter((r) => ids.has(r.athlete_id)).slice(0, 12);
+    }, [progress_reports, roster]);
+
+    useEffect(() => {
+        if (!ratingAthleteId && roster[0]?.id) {
+            setRatingAthleteId(roster[0].id);
+            ratingForm.setData('athlete_id', roster[0].id);
+        }
+    }, [activeClassId]);
 
     const nextTraining = trainings.find((t) => t.starts_at && t.starts_at >= today) || trainings[0] || null;
     const upcoming = useMemo(
@@ -520,6 +561,220 @@ export default function CoachHome({
                 ) : null}
 
                 {tab === 'attendance' ? attendanceSection : null}
+
+                {tab === 'ratings' ? (
+                    <div className="space-y-4">
+                        {flash?.success ? (
+                            <p className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+                                {flash.success}
+                            </p>
+                        ) : null}
+                        {Object.keys(pageErrors).length > 0 ? (
+                            <p className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
+                                {Object.values(pageErrors)[0]}
+                            </p>
+                        ) : null}
+
+                        <PortalPanel title="Νέα αξιολόγηση" icon="★">
+                            {!coach ? (
+                                <p className="text-sm text-amber-800">
+                                    Δεν υπάρχει σύνδεση προπονητή· δεν μπορείτε να καταχωρήσετε αξιολογήσεις.
+                                </p>
+                            ) : classes.length === 0 ? (
+                                <p className="text-sm text-ts-muted">Δεν έχετε συνδεδεμένα τμήματα.</p>
+                            ) : (
+                                <div className="space-y-3">
+                                    <div className="grid gap-3 sm:grid-cols-2">
+                                        <label className="block text-xs text-ts-muted">
+                                            Τμήμα
+                                            <select
+                                                className={fieldClass}
+                                                value={activeClassId}
+                                                onChange={(e) => {
+                                                    setClassId(e.target.value);
+                                                    setRatingAthleteId('');
+                                                }}
+                                            >
+                                                {classes.map((c) => (
+                                                    <option key={c.id} value={c.id}>
+                                                        {c.name}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </label>
+                                        <label className="block text-xs text-ts-muted">
+                                            Αθλητής
+                                            <select
+                                                className={fieldClass}
+                                                value={ratingForm.data.athlete_id || ratingAthleteId}
+                                                onChange={(e) => {
+                                                    setRatingAthleteId(e.target.value);
+                                                    ratingForm.setData('athlete_id', e.target.value);
+                                                }}
+                                            >
+                                                {roster.length === 0 ? (
+                                                    <option value="">—</option>
+                                                ) : (
+                                                    roster.map((a) => (
+                                                        <option key={a.id} value={a.id}>
+                                                            {a.name || athleteDisplayName(a)}
+                                                            {progress_latest_by_athlete[a.id]?.rating
+                                                                ? ` · τελευταίο ${progress_latest_by_athlete[a.id].rating}/5`
+                                                                : ''}
+                                                        </option>
+                                                    ))
+                                                )}
+                                            </select>
+                                        </label>
+                                        <label className="block text-xs text-ts-muted">
+                                            Ημερομηνία
+                                            <input
+                                                type="date"
+                                                className={fieldClass}
+                                                value={ratingForm.data.report_date}
+                                                onChange={(e) =>
+                                                    ratingForm.setData('report_date', e.target.value)
+                                                }
+                                            />
+                                        </label>
+                                        <label className="block text-xs text-ts-muted">
+                                            Συνολικός βαθμός
+                                            <select
+                                                className={fieldClass}
+                                                value={ratingForm.data.rating}
+                                                onChange={(e) =>
+                                                    ratingForm.setData('rating', e.target.value)
+                                                }
+                                            >
+                                                <option value="">—</option>
+                                                {[1, 2, 3, 4, 5].map((n) => (
+                                                    <option key={n} value={String(n)}>
+                                                        {n} / 5
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </label>
+                                    </div>
+                                    <label className="block text-xs text-ts-muted">
+                                        Τίτλος
+                                        <input
+                                            className={fieldClass}
+                                            placeholder="π.χ. Αξιολόγηση μήνα"
+                                            value={ratingForm.data.title}
+                                            onChange={(e) =>
+                                                ratingForm.setData('title', e.target.value)
+                                            }
+                                        />
+                                    </label>
+                                    <div>
+                                        <p className="mb-1 text-xs font-medium text-ts-muted">
+                                            Δεξιότητες
+                                        </p>
+                                        <SkillInputs
+                                            values={ratingForm.data.skills}
+                                            labels={progress_skill_labels}
+                                            inputClass={fieldClass}
+                                            onChange={(key, value) =>
+                                                ratingForm.setData('skills', {
+                                                    ...ratingForm.data.skills,
+                                                    [key]: value,
+                                                })
+                                            }
+                                        />
+                                    </div>
+                                    <label className="block text-xs text-ts-muted">
+                                        Σχόλια
+                                        <textarea
+                                            className={fieldClass}
+                                            rows={3}
+                                            value={ratingForm.data.body}
+                                            onChange={(e) =>
+                                                ratingForm.setData('body', e.target.value)
+                                            }
+                                        />
+                                    </label>
+                                    <label className="flex items-center gap-2 text-sm text-ts-fg-soft">
+                                        <input
+                                            type="checkbox"
+                                            checked={!!ratingForm.data.visible_to_family}
+                                            onChange={(e) =>
+                                                ratingForm.setData(
+                                                    'visible_to_family',
+                                                    e.target.checked,
+                                                )
+                                            }
+                                        />
+                                        Ορατή σε γονείς / αθλητή
+                                    </label>
+                                    {ratingAthlete && progress_latest_by_athlete[ratingAthlete.id] ? (
+                                        <p className="text-xs text-ts-muted">
+                                            Τελευταία αξιολόγηση:{' '}
+                                            <StarScore
+                                                value={
+                                                    progress_latest_by_athlete[ratingAthlete.id]
+                                                        .rating
+                                                }
+                                                size="sm"
+                                            />
+                                        </p>
+                                    ) : null}
+                                    <button
+                                        type="button"
+                                        disabled={
+                                            ratingForm.processing ||
+                                            !ratingForm.data.athlete_id ||
+                                            roster.length === 0
+                                        }
+                                        onClick={() =>
+                                            ratingForm.post(route('portal.coach.progress.store'), {
+                                                preserveScroll: true,
+                                                onSuccess: () =>
+                                                    ratingForm.reset(
+                                                        'body',
+                                                        'title',
+                                                        'skills',
+                                                    ),
+                                            })
+                                        }
+                                        className="rounded-md bg-ts-accent px-4 py-2 text-sm font-medium text-ts-accent-fg disabled:opacity-60"
+                                    >
+                                        {ratingForm.processing
+                                            ? 'Αποθήκευση…'
+                                            : 'Αποθήκευση αξιολόγησης'}
+                                    </button>
+                                </div>
+                            )}
+                        </PortalPanel>
+
+                        <PortalPanel title="Πρόσφατες αξιολογήσεις τμήματος">
+                            {recentReportsForClass.length === 0 ? (
+                                <p className="text-sm text-ts-muted">
+                                    Δεν υπάρχουν ακόμη αξιολογήσεις για αυτό το τμήμα.
+                                </p>
+                            ) : (
+                                <ul className="space-y-3">
+                                    {recentReportsForClass.map((report) => {
+                                        const athlete = roster.find(
+                                            (a) => a.id === report.athlete_id,
+                                        );
+                                        return (
+                                            <ProgressReportCard
+                                                key={report.id}
+                                                report={report}
+                                                labels={progress_skill_labels}
+                                                athleteName={
+                                                    athlete?.name ||
+                                                    athleteDisplayName(athlete) ||
+                                                    null
+                                                }
+                                            />
+                                        );
+                                    })}
+                                </ul>
+                            )}
+                        </PortalPanel>
+                    </div>
+                ) : null}
 
                 {tab === 'announcements' ? (
                     <div className="space-y-4">

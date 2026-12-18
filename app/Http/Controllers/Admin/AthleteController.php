@@ -14,6 +14,7 @@ use App\Models\AthleteTransaction;
 use App\Models\Attendance;
 use App\Models\ClothingPackage;
 use App\Models\Club;
+use App\Models\Coach;
 use App\Models\ProgressReport;
 use App\Models\RegistrationApplication;
 use App\Models\Scopes\ClubScope;
@@ -27,6 +28,7 @@ use App\Support\ClothingPackageIds;
 use App\Support\CoachClassScope;
 use App\Support\GreekGivenName;
 use App\Support\PreferredNotifyEmail;
+use App\Support\ProgressRating;
 use App\Support\Roles;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -569,8 +571,11 @@ class AthleteController extends Controller
         $progress = ProgressReport::query()->withoutGlobalScopes()
             ->where('athlete_id', $athlete->id)
             ->latest('report_date')
-            ->limit(20)
-            ->get(['id', 'report_date', 'body', 'meta']);
+            ->latest('id')
+            ->limit(40)
+            ->get()
+            ->map(fn (ProgressReport $report) => ProgressRating::toArray($report))
+            ->values();
 
         $history = AthleteChangeLog::query()->withoutGlobalScopes()
             ->where('athlete_id', $athlete->id)
@@ -639,6 +644,7 @@ class AthleteController extends Controller
             'attendances' => $attendances,
             'attendanceTotals' => $attendanceTotals,
             'progressReports' => $progress,
+            'progressSkillLabels' => ProgressRating::skillLabels(),
             'changeLogs' => $history,
             'announcements' => $announcements,
             'prevId' => $prevId,
@@ -877,24 +883,76 @@ class AthleteController extends Controller
         $athlete = $this->clubQuery(Athlete::class, $request)->findOrFail($id);
         $data = $request->validate([
             'report_date' => 'nullable|date',
-            'body' => 'required|string|max:5000',
+            'body' => 'nullable|string|max:5000',
             'rating' => 'nullable|integer|min:1|max:5',
             'title' => 'nullable|string|max:200',
+            'skills' => 'nullable|array',
+            'skills.technique' => 'nullable|integer|min:1|max:5',
+            'skills.physical' => 'nullable|integer|min:1|max:5',
+            'skills.tactical' => 'nullable|integer|min:1|max:5',
+            'skills.attitude' => 'nullable|integer|min:1|max:5',
+            'skills.effort' => 'nullable|integer|min:1|max:5',
+            'visible_to_family' => ['sometimes', 'nullable'],
         ]);
+
+        $skills = ProgressRating::normalizeSkills(
+            is_array($data['skills'] ?? null) ? $data['skills'] : []
+        );
+        $body = trim((string) ($data['body'] ?? ''));
+        $rating = isset($data['rating']) ? (int) $data['rating'] : null;
+        if ($rating === null && $skills !== []) {
+            $avg = ProgressRating::averageSkill($skills);
+            $rating = $avg !== null ? (int) round($avg) : null;
+        }
+
+        abort_if(
+            $body === '' && $rating === null && $skills === [],
+            422,
+            'Συμπληρώστε βαθμό, δεξιότητες ή σχόλια.',
+        );
+
+        $user = $request->user();
+        $coach = $user
+            ? Coach::query()->withoutGlobalScopes()
+                ->where('club_id', $athlete->club_id)
+                ->where('user_id', $user->id)
+                ->first()
+            : null;
+
+        $author = $coach
+            ? trim(($coach->last_name ?? '').' '.($coach->first_name ?? ''))
+            : (string) ($user?->name ?? '');
 
         ProgressReport::query()->withoutGlobalScopes()->create([
             'id' => (string) Str::uuid(),
             'club_id' => $athlete->club_id,
             'athlete_id' => $athlete->id,
+            'coach_id' => $coach?->id,
             'report_date' => $data['report_date'] ?? now()->toDateString(),
-            'body' => $data['body'],
+            'body' => $body !== '' ? $body : null,
             'meta' => [
-                'rating' => $data['rating'] ?? null,
+                'rating' => $rating,
                 'title' => $data['title'] ?? null,
+                'skills' => $skills,
+                'author' => $author !== '' ? $author : null,
+                'visible_to_family' => $request->boolean('visible_to_family', true),
             ],
         ]);
 
-        return back()->with('success', 'Η αναφορά προόδου προστέθηκε.');
+        return back()->with('success', 'Η αξιολόγηση προόδου αποθηκεύτηκε.');
+    }
+
+    public function destroyProgress(Request $request, string $id, string $progressId): RedirectResponse
+    {
+        $athlete = $this->clubQuery(Athlete::class, $request)->findOrFail($id);
+        $report = ProgressReport::query()->withoutGlobalScopes()
+            ->where('club_id', $athlete->club_id)
+            ->where('athlete_id', $athlete->id)
+            ->where('id', $progressId)
+            ->firstOrFail();
+        $report->delete();
+
+        return back()->with('success', 'Η αναφορά διαγράφηκε.');
     }
 
     public function export(Request $request, AthleteCsvService $csv): StreamedResponse

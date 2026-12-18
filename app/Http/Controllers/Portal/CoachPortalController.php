@@ -13,12 +13,14 @@ use App\Models\Attendance;
 use App\Models\Coach;
 use App\Models\Facility;
 use App\Models\ParentAthleteLink;
+use App\Models\ProgressReport;
 use App\Models\Scopes\ClubScope;
 use App\Models\StaffMember;
 use App\Models\Training;
 use App\Services\Audit\ClubActivityLogger;
 use App\Support\CoachClassScope;
 use App\Support\PreferredNotifyEmail;
+use App\Support\ProgressRating;
 use App\Support\Roles;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
@@ -89,6 +91,7 @@ class CoachPortalController extends Controller
         $rosterByClass = $this->rosterByClass($clubId, $myClasses);
         $attendanceByClass = $this->attendanceForDate($clubId, $classIds, $date);
         $audienceOptions = $this->announcementAudienceOptions($clubId, $classIds);
+        $ratings = $this->ratingsPayload($clubId, $classIds, $rosterByClass);
 
         return Inertia::render('Portals/CoachHome', [
             'coach' => $coach ? [
@@ -115,7 +118,96 @@ class CoachPortalController extends Controller
             'attendance_today' => $attendanceByClass,
             'attendance_date' => $date,
             'today' => $today,
+            'progress_reports' => $ratings['reports'],
+            'progress_latest_by_athlete' => $ratings['latest_by_athlete'],
+            'progress_skill_labels' => ProgressRating::skillLabels(),
         ]);
+    }
+
+    public function storeProgress(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        $club = $request->attributes->get('currentClub') ?? $user?->activeClub;
+        $role = $user?->roleInClub($club);
+        abort_unless($role === Roles::COACH, 403);
+
+        $clubId = $user?->active_club_id;
+        abort_unless(is_string($clubId) && $clubId !== '', 403);
+
+        $coach = $this->resolveCoach($user, $clubId);
+        abort_unless($coach, 403, 'Δεν βρέθηκε σύνδεση προπονητή.');
+
+        $classIds = AcademyClass::query()->withoutGlobalScopes()
+            ->where('club_id', $clubId)
+            ->where('coach_id', $coach->id)
+            ->pluck('id');
+
+        $data = $request->validate([
+            'athlete_id' => 'required|uuid',
+            'report_date' => 'nullable|date',
+            'body' => 'nullable|string|max:5000',
+            'rating' => 'nullable|integer|min:1|max:5',
+            'title' => 'nullable|string|max:200',
+            'skills' => 'nullable|array',
+            'skills.technique' => 'nullable|integer|min:1|max:5',
+            'skills.physical' => 'nullable|integer|min:1|max:5',
+            'skills.tactical' => 'nullable|integer|min:1|max:5',
+            'skills.attitude' => 'nullable|integer|min:1|max:5',
+            'skills.effort' => 'nullable|integer|min:1|max:5',
+            'visible_to_family' => ['sometimes', 'nullable'],
+        ]);
+
+        $athlete = Athlete::query()->withoutGlobalScopes()
+            ->where('club_id', $clubId)
+            ->where('id', $data['athlete_id'])
+            ->whereHas('classes', fn ($q) => $q->whereIn('academy_classes.id', $classIds))
+            ->firstOrFail();
+
+        $skills = ProgressRating::normalizeSkills(
+            is_array($data['skills'] ?? null) ? $data['skills'] : []
+        );
+        $body = trim((string) ($data['body'] ?? ''));
+        $rating = isset($data['rating']) ? (int) $data['rating'] : null;
+        if ($rating === null && $skills !== []) {
+            $avg = ProgressRating::averageSkill($skills);
+            $rating = $avg !== null ? (int) round($avg) : null;
+        }
+
+        abort_if(
+            $body === '' && $rating === null && $skills === [],
+            422,
+            'Συμπληρώστε βαθμό, δεξιότητες ή σχόλια.',
+        );
+
+        $author = trim(($coach->last_name ?? '').' '.($coach->first_name ?? ''));
+
+        ProgressReport::query()->withoutGlobalScopes()->create([
+            'id' => (string) Str::uuid(),
+            'club_id' => $clubId,
+            'athlete_id' => $athlete->id,
+            'coach_id' => $coach->id,
+            'report_date' => $data['report_date'] ?? now()->toDateString(),
+            'body' => $body !== '' ? $body : null,
+            'meta' => [
+                'rating' => $rating,
+                'title' => $data['title'] ?? null,
+                'skills' => $skills,
+                'author' => $author !== '' ? $author : null,
+                'visible_to_family' => $request->boolean('visible_to_family', true),
+            ],
+        ]);
+
+        app(ClubActivityLogger::class)->record(
+            $clubId,
+            'progress.created',
+            'Κατέγραψε αξιολόγηση προόδου',
+            trim(($athlete->last_name ?? '').' '.($athlete->first_name ?? ''))
+                .($rating ? ' · βαθμός '.$rating.'/5' : ''),
+            'progress',
+            $athlete->id,
+        );
+
+        return back()->with('success', 'Η αξιολόγηση αποθηκεύτηκε.');
     }
 
     public function saveAttendance(Request $request): RedirectResponse
@@ -689,6 +781,51 @@ class CoachPortalController extends Controller
         }
 
         return $out;
+    }
+
+    /**
+     * @param  array<string, list<array{id: string, first_name?: string, last_name?: string}>>  $rosterByClass
+     * @return array{reports: list<array<string, mixed>>, latest_by_athlete: array<string, array<string, mixed>>}
+     */
+    private function ratingsPayload(?string $clubId, Collection $classIds, array $rosterByClass): array
+    {
+        if (! $clubId || $classIds->isEmpty()) {
+            return ['reports' => [], 'latest_by_athlete' => []];
+        }
+
+        $athleteIds = collect($rosterByClass)
+            ->flatten(1)
+            ->pluck('id')
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($athleteIds->isEmpty()) {
+            return ['reports' => [], 'latest_by_athlete' => []];
+        }
+
+        $reports = ProgressReport::query()->withoutGlobalScopes()
+            ->where('club_id', $clubId)
+            ->whereIn('athlete_id', $athleteIds)
+            ->latest('report_date')
+            ->latest('id')
+            ->limit(80)
+            ->get()
+            ->map(fn (ProgressReport $report) => ProgressRating::toArray($report));
+
+        $latest = [];
+        foreach ($reports as $row) {
+            $athleteId = (string) ($row['athlete_id'] ?? '');
+            if ($athleteId === '' || isset($latest[$athleteId])) {
+                continue;
+            }
+            $latest[$athleteId] = $row;
+        }
+
+        return [
+            'reports' => $reports->values()->all(),
+            'latest_by_athlete' => $latest,
+        ];
     }
 
     /**

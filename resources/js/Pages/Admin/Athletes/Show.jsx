@@ -1,4 +1,8 @@
 import PrefectureSelect from '@/Components/PrefectureSelect';
+import {
+    ProgressReportCard,
+    SkillInputs,
+} from '@/Components/ProgressSkills';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { migrateGuardianNameIntoParentFields } from '@/lib/greekGivenName';
 import {
@@ -204,6 +208,7 @@ export default function Show({
     attendances,
     attendanceTotals,
     progressReports,
+    progressSkillLabels = {},
     changeLogs,
     announcements,
     prevId,
@@ -322,6 +327,14 @@ export default function Show({
         title: '',
         rating: '3',
         body: '',
+        skills: {
+            technique: '',
+            physical: '',
+            tactical: '',
+            attitude: '',
+            effort: '',
+        },
+        visible_to_family: true,
     });
 
     const owed = Number(balance.charges || 0) - Number(balance.payments || 0);
@@ -1409,57 +1422,28 @@ export default function Show({
                 )}
 
                 {tab === 'progress' && (
-                    <Card title="Αναφορές προόδου">
+                    <Card title="Αξιολογήσεις προόδου">
                         <ul className="mb-4 space-y-3 text-sm">
-                            {progressReports.map((p) => (
-                                <li
+                            {(progressReports || []).map((p) => (
+                                <ProgressReportCard
                                     key={p.id}
-                                    className="rounded border border-ts-border px-3 py-2"
-                                >
-                                    <div className="flex items-start justify-between gap-2">
-                                        <strong className="text-ts-fg">
-                                            {p.meta?.title || p.title || 'Αναφορά'}
-                                        </strong>
-                                        <button
-                                            type="button"
-                                            className="text-xs text-ts-muted hover:text-rose-600"
-                                            onClick={() => {
-                                                if (!confirm('Διαγραφή αναφοράς;')) {
-                                                    return;
-                                                }
-                                                router.delete(
-                                                    `/admin/athletes/${athlete.id}/progress/${p.id}`,
-                                                    { preserveScroll: true },
-                                                );
-                                            }}
-                                        >
-                                            Διαγραφή
-                                        </button>
-                                    </div>
-                                    <div className="mt-0.5 text-ts-muted">
-                                        {p.report_date
-                                            ? new Date(p.report_date).toLocaleDateString(
-                                                  'el-GR',
-                                                  {
-                                                      day: '2-digit',
-                                                      month: 'short',
-                                                      year: 'numeric',
-                                                  },
-                                              )
-                                            : '—'}
-                                        {p.meta?.rating
-                                            ? ` · Βαθμός ${p.meta.rating}/5`
-                                            : ''}
-                                        {p.meta?.author || p.created_by_name
-                                            ? ` · ${p.meta?.author || p.created_by_name}`
-                                            : ''}
-                                    </div>
-                                    {p.body ? (
-                                        <p className="mt-1 text-ts-fg">{p.body}</p>
-                                    ) : null}
-                                </li>
+                                    report={p}
+                                    labels={progressSkillLabels}
+                                    onDelete={() => {
+                                        if (!confirm('Διαγραφή αξιολόγησης;')) {
+                                            return;
+                                        }
+                                        router.delete(
+                                            route('admin.athletes.progress.destroy', [
+                                                athlete.id,
+                                                p.id,
+                                            ]),
+                                            { preserveScroll: true },
+                                        );
+                                    }}
+                                />
                             ))}
-                            {!progressReports.length && (
+                            {!(progressReports || []).length && (
                                 <li className="text-ts-muted">
                                     Δεν υπάρχουν ακόμη καταχωρήσεις.
                                 </li>
@@ -1476,28 +1460,48 @@ export default function Show({
                                     }
                                 />
                             </Field>
-                            <Field label="Βαθμός (1–5)">
-                                <input
-                                    type="number"
-                                    min="1"
-                                    max="5"
+                            <Field label="Συνολικός βαθμός (1–5)">
+                                <select
                                     className={inputClass()}
                                     value={progressForm.data.rating}
                                     onChange={(e) =>
                                         progressForm.setData('rating', e.target.value)
                                     }
-                                />
+                                >
+                                    <option value="">—</option>
+                                    {[1, 2, 3, 4, 5].map((n) => (
+                                        <option key={n} value={String(n)}>
+                                            {n} / 5
+                                        </option>
+                                    ))}
+                                </select>
                             </Field>
                             <Field label="Τίτλος" className="sm:col-span-2">
                                 <input
                                     className={inputClass()}
-                                    placeholder="π.χ. Τεχνική / φυσική κατάσταση"
+                                    placeholder="π.χ. Αξιολόγηση Οκτωβρίου"
                                     value={progressForm.data.title}
                                     onChange={(e) =>
                                         progressForm.setData('title', e.target.value)
                                     }
                                 />
                             </Field>
+                            <div className="sm:col-span-2">
+                                <p className="mb-1 text-xs font-medium text-ts-muted">
+                                    Δεξιότητες (1–5)
+                                </p>
+                                <SkillInputs
+                                    values={progressForm.data.skills}
+                                    labels={progressSkillLabels}
+                                    inputClass={inputClass()}
+                                    onChange={(key, value) =>
+                                        progressForm.setData('skills', {
+                                            ...progressForm.data.skills,
+                                            [key]: value,
+                                        })
+                                    }
+                                />
+                            </div>
                             <Field label="Σχόλια" className="sm:col-span-2">
                                 <textarea
                                     className={inputClass()}
@@ -1508,6 +1512,19 @@ export default function Show({
                                     }
                                 />
                             </Field>
+                            <label className="flex items-center gap-2 text-sm text-ts-fg-soft sm:col-span-2">
+                                <input
+                                    type="checkbox"
+                                    checked={!!progressForm.data.visible_to_family}
+                                    onChange={(e) =>
+                                        progressForm.setData(
+                                            'visible_to_family',
+                                            e.target.checked,
+                                        )
+                                    }
+                                />
+                                Ορατή σε γονείς / αθλητή
+                            </label>
                         </div>
                         <button
                             type="button"
@@ -1518,12 +1535,16 @@ export default function Show({
                                     {
                                         preserveScroll: true,
                                         onSuccess: () =>
-                                            progressForm.reset('body', 'title'),
+                                            progressForm.reset(
+                                                'body',
+                                                'title',
+                                                'skills',
+                                            ),
                                     },
                                 )
                             }
                         >
-                            Προσθήκη αναφοράς
+                            Αποθήκευση αξιολόγησης
                         </button>
                     </Card>
                 )}
