@@ -27,6 +27,7 @@ class ClubActivityLogController extends Controller
         $action = trim((string) $request->query('action', ''));
         $q = trim((string) $request->query('q', ''));
         $date = trim((string) $request->query('date', ''));
+        $kind = trim((string) $request->query('kind', ''));
 
         $clubs = Club::query()
             ->orderBy('name')
@@ -59,6 +60,7 @@ class ClubActivityLogController extends Controller
             ->when($clubId !== '', fn ($q) => $q->where('club_id', $clubId))
             ->when($userId !== '', fn ($q) => $q->where('user_id', $userId))
             ->when($action !== '', fn ($q) => $q->where('action', $action))
+            ->when($kind !== '', fn ($builder) => $builder->ofKind($kind))
             ->when($date !== '', function ($q) use ($date) {
                 $q->whereDate('occurred_at', $date);
             })
@@ -73,19 +75,7 @@ class ClubActivityLogController extends Controller
             ->orderByDesc('occurred_at')
             ->limit(500);
 
-        $rows = $query->get()->map(fn (ClubActivityLog $row) => [
-            'id' => $row->id,
-            'occurred_at' => optional($row->occurred_at)->toIso8601String(),
-            'date' => optional($row->occurred_at)?->timezone(config('app.timezone'))->format('Y-m-d'),
-            'time' => optional($row->occurred_at)?->timezone(config('app.timezone'))->format('H:i:s'),
-            'user_name' => $row->user?->name ?? 'Σύστημα',
-            'user_email' => $row->user?->email,
-            'action' => $row->action,
-            'summary' => $row->summary,
-            'description' => $row->description,
-            'ip_address' => $row->ip_address,
-            'impersonator_name' => is_array($row->meta) ? ($row->meta['impersonator_name'] ?? null) : null,
-        ]);
+        $rows = $query->get()->map(fn (ClubActivityLog $row) => $row->toFeedArray());
 
         $groups = $this->groupByDate($rows);
 
@@ -110,6 +100,7 @@ class ClubActivityLogController extends Controller
                 'action' => $action,
                 'date' => $date,
                 'q' => $q,
+                'kind' => $kind,
             ],
         ]);
     }

@@ -64,6 +64,10 @@ class ClubActivityLogExporter
             'subject_id',
             'ip_address',
             'impersonator',
+            'kind',
+            'path',
+            'result',
+            'changes',
         ], ';');
 
         $tz = config('app.timezone');
@@ -83,6 +87,10 @@ class ClubActivityLogExporter
                 $row->subject_id ?? '',
                 $row->ip_address ?? '',
                 $meta['impersonator_name'] ?? '',
+                $meta['kind'] ?? '',
+                $meta['path'] ?? '',
+                $meta['result'] ?? '',
+                isset($meta['changes']) ? json_encode($meta['changes'], JSON_UNESCAPED_UNICODE) : '',
             ], ';');
         }
 

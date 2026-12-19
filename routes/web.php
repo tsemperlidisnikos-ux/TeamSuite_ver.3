@@ -64,7 +64,7 @@ Route::get('/', function () {
     return redirect()->route(ClubHome::routeName(auth()->user()));
 });
 
-Route::middleware(['auth', 'verified', 'club', 'club.module'])->group(function () {
+Route::middleware(['auth', 'verified', 'club', 'club.module', 'club.activity'])->group(function () {
     Route::get('/dashboard', AdminDashboardController::class)->name('dashboard');
 
     // Athletes — full profile + import/export
@@ -366,7 +366,7 @@ Route::middleware(['auth', 'verified', 'platform'])->prefix('platform')->name('p
     Route::post('/license-packages', [LicensePackageController::class, 'store'])->name('license-packages.store');
 });
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'club.activity'])->group(function () {
     Route::get('/club-backup/status', ClubBackupStatusController::class)
         ->middleware('throttle:60,1')
         ->name('club-backup.status');

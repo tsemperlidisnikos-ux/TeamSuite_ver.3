@@ -29,6 +29,7 @@ class ClubActivityController extends Controller
         $action = trim((string) $request->query('action', ''));
         $q = trim((string) $request->query('q', ''));
         $date = trim((string) $request->query('date', ''));
+        $kind = trim((string) $request->query('kind', ''));
 
         $users = User::query()
             ->whereHas('clubs', fn ($query) => $query->where('clubs.id', $clubId))
@@ -46,6 +47,7 @@ class ClubActivityController extends Controller
             ->where('club_id', $clubId)
             ->when($userId !== '', fn ($builder) => $builder->where('user_id', $userId))
             ->when($action !== '', fn ($builder) => $builder->where('action', $action))
+            ->when($kind !== '', fn ($builder) => $builder->ofKind($kind))
             ->when($date !== '', function ($builder) use ($date) {
                 $builder->whereDate('occurred_at', $date);
             })
@@ -60,20 +62,7 @@ class ClubActivityController extends Controller
             ->orderByDesc('occurred_at')
             ->limit(500);
 
-        $rows = $query->get()->map(fn (ClubActivityLog $row) => [
-            'id' => $row->id,
-            'occurred_at' => optional($row->occurred_at)->toIso8601String(),
-            'date' => optional($row->occurred_at)?->timezone(config('app.timezone'))->format('Y-m-d'),
-            'time' => optional($row->occurred_at)?->timezone(config('app.timezone'))->format('H:i:s'),
-            'user_name' => $row->user?->name ?? 'Σύστημα',
-            'user_email' => $row->user?->email,
-            'action' => $row->action,
-            'summary' => $row->summary,
-            'description' => $row->description,
-            'ip_address' => $row->ip_address,
-            'impersonator_name' => is_array($row->meta) ? ($row->meta['impersonator_name'] ?? null) : null,
-            'actor_role' => is_array($row->meta) ? ($row->meta['actor_role'] ?? null) : null,
-        ]);
+        $rows = $query->get()->map(fn (ClubActivityLog $row) => $row->toFeedArray());
 
         $actions = ClubActivityLog::query()
             ->where('club_id', $clubId)
@@ -92,6 +81,7 @@ class ClubActivityController extends Controller
                 'action' => $action,
                 'date' => $date,
                 'q' => $q,
+                'kind' => $kind,
             ],
         ]);
     }

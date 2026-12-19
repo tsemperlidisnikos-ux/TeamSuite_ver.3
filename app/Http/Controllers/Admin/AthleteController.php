@@ -24,6 +24,7 @@ use App\Models\Sport;
 use App\Models\Training;
 use App\Services\Athletes\AthleteCsvService;
 use App\Services\Audit\ClubActivityLogger;
+use App\Services\Audit\ClubActivityNarrator;
 use App\Services\Fees\AthleteSeasonLedger;
 use App\Services\Gdpr\AmkaService;
 use App\Support\ClothingPackageIds;
@@ -796,7 +797,23 @@ class AthleteController extends Controller
             $data['guardian_name'] = null;
         }
 
-        $before = $athlete->only(['first_name', 'last_name', 'status', 'email', 'phone', 'sport']);
+        $before = $athlete->only([
+            'first_name',
+            'last_name',
+            'status',
+            'email',
+            'phone',
+            'sport',
+            'birth_date',
+            'monthly_fee',
+            'gender',
+            'health_card',
+            'health_card_expires',
+            'gdpr_consent',
+            'guardian_phone',
+        ]);
+        $beforeMeta = is_array($athlete->meta) ? $athlete->meta : [];
+        $amkaWasSet = filled($athlete->amka_encrypted);
 
         DB::transaction(function () use ($request, $athlete, $data, $amka) {
             $athlete->fill([
@@ -848,26 +865,62 @@ class AthleteController extends Controller
             }
         });
 
-        $changed = [];
+        $athlete->refresh();
+        $narrator = app(ClubActivityNarrator::class);
+        $rows = [];
         foreach ($before as $field => $old) {
             $new = $athlete->{$field};
             if ((string) $old !== (string) $new) {
                 $this->logChange($request, $athlete, $field, (string) $old, (string) $new);
-                $changed[] = $field.': «'.((string) $old).'» → «'.((string) $new).'»';
+                $rows[] = [
+                    'field' => $field,
+                    'label' => $narrator->label($field),
+                    'before' => $narrator->displayValue($field, $old),
+                    'after' => $narrator->displayValue($field, $new),
+                ];
             }
         }
 
-        if ($changed !== []) {
+        $afterMeta = is_array($athlete->meta) ? $athlete->meta : [];
+        foreach (['allergies', 'chronic_conditions', 'medication', 'blood_type', 'doctor_name', 'doctor_phone'] as $field) {
+            if ((string) ($beforeMeta[$field] ?? '') !== (string) ($afterMeta[$field] ?? '')) {
+                $this->logChange($request, $athlete, $field, 'changed', 'changed');
+                $rows[] = [
+                    'field' => $field,
+                    'label' => $narrator->label($field),
+                    'before' => 'Κρυφό',
+                    'after' => 'Άλλαξε',
+                ];
+            }
+        }
+
+        $amkaChanged = $amkaWasSet !== filled($athlete->amka_encrypted)
+            || (! empty($data['clear_amka']))
+            || (array_key_exists('amka', $data) && filled($data['amka']) && $data['amka'] !== '********');
+        if ($amkaChanged && $this->canAccessAmka($request)) {
+            $rows[] = [
+                'field' => 'amka',
+                'label' => 'ΑΜΚΑ',
+                'before' => 'Κρυφό',
+                'after' => 'Άλλαξε',
+            ];
+        }
+
+        if ($rows !== []) {
             $name = trim($athlete->last_name.' '.$athlete->first_name);
             app(ClubActivityLogger::class)->record(
                 $athlete->club_id,
                 'athlete.update',
                 'Ενημέρωσε στοιχείο αθλητή',
-                $name.' · '.implode(' · ', array_slice($changed, 0, 8))
-                    .(count($changed) > 8 ? ' · +'.(count($changed) - 8).' ακόμη' : ''),
+                $narrator->sentence($name, $rows),
                 'athlete',
                 $athlete->id,
-                ['fields' => array_keys($before)],
+                [
+                    'kind' => 'change',
+                    'result' => 'Η αποθήκευση ολοκληρώθηκε.',
+                    'changes' => $rows,
+                    'fields' => array_column($rows, 'field'),
+                ],
             );
         }
 

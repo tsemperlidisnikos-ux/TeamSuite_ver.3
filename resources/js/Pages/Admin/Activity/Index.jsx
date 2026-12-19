@@ -1,3 +1,4 @@
+import ActivityLogFeed from '@/Components/ActivityLogFeed';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
@@ -16,12 +17,14 @@ export default function Index({
     const [action, setAction] = useState(filters.action || '');
     const [date, setDate] = useState(filters.date || '');
     const [q, setQ] = useState(filters.q || '');
+    const [kind, setKind] = useState(filters.kind || '');
 
     const filterQuery = (patch = {}) => ({
         user_id: userId,
         action,
         date,
         q,
+        kind,
         ...patch,
     });
 
@@ -45,9 +48,9 @@ export default function Index({
                 <div>
                     <h1 className="text-2xl font-semibold text-ts-fg">Ημερολόγιο κινήσεων</h1>
                     <p className="mt-1 max-w-3xl text-sm text-ts-muted">
-                        Αναλυτική καταγραφή κάθε καταχώρησης και αλλαγής στον σύλλογο{' '}
+                        Αναλυτική καταγραφή κάθε κίνησης στον σύλλογο{' '}
                         <span className="font-medium text-ts-fg">{club?.name}</span>
-                        : ποιος, πότε, τι άλλαξε (ώρα, IP, ρόλος).
+                        : ποιος, πότε, τι άνοιξε και τι άλλαξε.
                     </p>
                 </div>
                 <Link
@@ -59,7 +62,7 @@ export default function Index({
             </div>
 
             <form
-                className="mb-6 grid gap-2 rounded-lg border border-ts-border bg-ts-surface p-3 sm:grid-cols-2 lg:grid-cols-5"
+                className="mb-6 grid gap-2 rounded-lg border border-ts-border bg-ts-surface p-3 sm:grid-cols-2 lg:grid-cols-6"
                 onSubmit={(e) => {
                     e.preventDefault();
                     apply();
@@ -78,6 +81,21 @@ export default function Index({
                                 {u.name}
                             </option>
                         ))}
+                    </select>
+                </label>
+                <label className="text-xs text-ts-muted">
+                    Είδος
+                    <select
+                        className={`mt-1 w-full ${field}`}
+                        value={kind}
+                        onChange={(e) => setKind(e.target.value)}
+                    >
+                        <option value="">Όλα</option>
+                        <option value="change">Αλλαγές</option>
+                        <option value="read">Αναγνώσεις</option>
+                        <option value="export">Εξαγωγές</option>
+                        <option value="failed">Αποτυχίες</option>
+                        <option value="auth">Συνδέσεις</option>
                     </select>
                 </label>
                 <label className="text-xs text-ts-muted">
@@ -129,7 +147,8 @@ export default function Index({
                             setAction('');
                             setDate('');
                             setQ('');
-                            apply({ user_id: '', action: '', date: '', q: '' });
+                            setKind('');
+                            apply({ user_id: '', action: '', date: '', q: '', kind: '' });
                         }}
                     >
                         Καθαρισμός
@@ -144,59 +163,7 @@ export default function Index({
                 </div>
             </form>
 
-            {(groups || []).length === 0 ? (
-                <div className="rounded-lg border border-ts-border bg-ts-surface px-4 py-10 text-center text-sm text-ts-muted">
-                    Δεν υπάρχουν καταγραφές για τα επιλεγμένα φίλτρα.
-                </div>
-            ) : (
-                <div className="space-y-6">
-                    {(groups || []).map((group) => (
-                        <section key={group.date}>
-                            <h2 className="mb-2 border-b border-ts-border pb-1 text-sm font-semibold capitalize text-ts-fg">
-                                {group.label}
-                            </h2>
-                            <ul className="divide-y divide-ts-border rounded-lg border border-ts-border bg-ts-surface">
-                                {(group.items || []).map((item) => (
-                                    <li key={item.id} className="px-3 py-3 sm:px-4">
-                                        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                                            <time className="font-mono text-xs tabular-nums text-ts-muted">
-                                                {item.time}
-                                            </time>
-                                            <span className="text-sm font-medium text-ts-fg">
-                                                {item.user_name}
-                                            </span>
-                                            {item.actor_role ? (
-                                                <span className="text-xs text-ts-muted">
-                                                    [{item.actor_role}]
-                                                </span>
-                                            ) : null}
-                                            {item.impersonator_name ? (
-                                                <span className="text-xs text-amber-700">
-                                                    (είσοδος από {item.impersonator_name})
-                                                </span>
-                                            ) : null}
-                                            <span className="rounded bg-ts-bg px-1.5 py-0.5 text-[11px] uppercase tracking-wide text-ts-muted">
-                                                {item.action}
-                                            </span>
-                                        </div>
-                                        <p className="mt-1 text-sm font-medium text-ts-fg">
-                                            {item.summary}
-                                        </p>
-                                        <p className="mt-0.5 text-sm leading-relaxed text-ts-muted">
-                                            {item.description}
-                                        </p>
-                                        {item.ip_address ? (
-                                            <p className="mt-1 text-[11px] text-ts-muted">
-                                                IP {item.ip_address}
-                                            </p>
-                                        ) : null}
-                                    </li>
-                                ))}
-                            </ul>
-                        </section>
-                    ))}
-                </div>
-            )}
+            <ActivityLogFeed groups={groups} />
         </AdminLayout>
     );
 }

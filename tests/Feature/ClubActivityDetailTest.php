@@ -1,0 +1,203 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Athlete;
+use App\Models\AthleteTransaction;
+use App\Models\Club;
+use App\Models\ClubActivityLog;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+
+class ClubActivityDetailTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+    }
+
+    /**
+     * @return array{club: Club, admin: User, athlete: Athlete}
+     */
+    private function seedClub(): array
+    {
+        $club = Club::query()->create([
+            'id' => (string) Str::uuid(),
+            'name' => 'Detail Club',
+            'slug' => 'detail-'.Str::random(4),
+            'is_active' => true,
+        ]);
+
+        $admin = User::factory()->create([
+            'password' => Hash::make('password'),
+            'email_verified_at' => now(),
+            'active_club_id' => $club->id,
+        ]);
+        $admin->clubs()->attach($club->id, ['role' => 'admin', 'is_active' => true]);
+
+        $athlete = Athlete::query()->withoutGlobalScopes()->create([
+            'id' => (string) Str::uuid(),
+            'club_id' => $club->id,
+            'first_name' => 'Νίκος',
+            'last_name' => 'Γεωργίου',
+            'status' => 'active',
+            'phone' => '6911111111',
+            'monthly_fee' => 40,
+        ]);
+
+        return compact('club', 'admin', 'athlete');
+    }
+
+    public function test_athlete_update_records_greek_before_and_after_without_amka_value(): void
+    {
+        ['club' => $club, 'admin' => $admin, 'athlete' => $athlete] = $this->seedClub();
+
+        $this->actingAs($admin)
+            ->patch(route('admin.athletes.update', $athlete->id), [
+                'first_name' => 'Νίκος',
+                'last_name' => 'Γεωργίου',
+                'phone' => '6922222222',
+                'status' => 'inactive',
+                'monthly_fee' => 40,
+                'amka' => '12345678901',
+            ])
+            ->assertRedirect();
+
+        $log = ClubActivityLog::query()
+            ->where('club_id', $club->id)
+            ->where('action', 'athlete.update')
+            ->first();
+
+        $this->assertNotNull($log);
+        $this->assertStringContainsString('Τηλέφωνο από 6911111111 σε 6922222222', $log->description);
+        $this->assertStringContainsString('Κατάσταση από Ενεργός σε Ανενεργός', $log->description);
+        $this->assertStringNotContainsString('12345678901', $log->description);
+        $this->assertStringNotContainsString('12345678901', json_encode($log->meta));
+        $this->assertSame('change', $log->meta['kind'] ?? null);
+        $this->assertNotEmpty($log->meta['changes'] ?? []);
+    }
+
+    public function test_opening_athlete_health_tab_records_a_read(): void
+    {
+        ['club' => $club, 'admin' => $admin, 'athlete' => $athlete] = $this->seedClub();
+
+        $this->actingAs($admin)
+            ->get(route('admin.athletes.show', ['id' => $athlete->id, 'tab' => 'health']))
+            ->assertOk();
+
+        $log = ClubActivityLog::query()
+            ->where('club_id', $club->id)
+            ->where('action', 'athlete.view')
+            ->first();
+
+        $this->assertNotNull($log);
+        $this->assertSame('read', $log->meta['kind'] ?? null);
+        $this->assertStringContainsString('Γεωργίου Νίκος', $log->description);
+        $this->assertStringContainsString('Υγεία', $log->description);
+    }
+
+    public function test_rejected_athlete_update_records_a_failed_action(): void
+    {
+        ['club' => $club, 'admin' => $admin, 'athlete' => $athlete] = $this->seedClub();
+
+        $this->actingAs($admin)
+            ->from(route('admin.athletes.show', $athlete->id))
+            ->patch(route('admin.athletes.update', $athlete->id), [
+                'first_name' => '',
+                'last_name' => 'Γεωργίου',
+                'status' => 'active',
+            ])
+            ->assertRedirect(route('admin.athletes.show', $athlete->id))
+            ->assertSessionHasErrors('first_name');
+
+        $log = ClubActivityLog::query()
+            ->where('club_id', $club->id)
+            ->where('action', 'request.failed')
+            ->first();
+
+        $this->assertNotNull($log);
+        $this->assertSame('failed', $log->meta['kind'] ?? null);
+        $this->assertNotSame('', $log->description);
+    }
+
+    public function test_change_filter_includes_older_logs_without_kind(): void
+    {
+        ['club' => $club, 'admin' => $admin] = $this->seedClub();
+
+        ClubActivityLog::query()->create([
+            'club_id' => $club->id,
+            'user_id' => $admin->id,
+            'action' => 'match.updated',
+            'summary' => 'Ενημέρωσε αγώνα',
+            'description' => 'παλιός αγώνας',
+            'meta' => ['actor_role' => 'admin'],
+            'occurred_at' => now(),
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.activity.index', ['kind' => 'change']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('groups.0.items.0.summary', 'Ενημέρωσε αγώνα')
+            );
+    }
+
+    public function test_activity_page_includes_change_rows(): void
+    {
+        ['admin' => $admin, 'athlete' => $athlete] = $this->seedClub();
+
+        $this->actingAs($admin)
+            ->patch(route('admin.athletes.update', $athlete->id), [
+                'first_name' => 'Νίκος',
+                'last_name' => 'Γεωργίου',
+                'phone' => '6933333333',
+                'status' => 'active',
+                'monthly_fee' => 40,
+            ])
+            ->assertRedirect();
+
+        $this->actingAs($admin)
+            ->get(route('admin.activity.index', ['kind' => 'change']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Activity/Index')
+                ->has('groups.0.items.0.changes')
+                ->where('filters.kind', 'change')
+            );
+    }
+
+    public function test_transaction_update_uses_greek_field_labels(): void
+    {
+        ['club' => $club, 'admin' => $admin, 'athlete' => $athlete] = $this->seedClub();
+
+        $this->actingAs($admin);
+
+        $transaction = AthleteTransaction::query()->withoutGlobalScopes()->create([
+            'id' => (string) Str::uuid(),
+            'club_id' => $club->id,
+            'athlete_id' => $athlete->id,
+            'type' => 'payment',
+            'amount' => 40,
+            'month' => 12,
+            'year' => 2026,
+        ]);
+
+        $transaction->update(['amount' => 50]);
+
+        $log = ClubActivityLog::query()
+            ->where('club_id', $club->id)
+            ->where('action', 'transaction.updated')
+            ->first();
+
+        $this->assertNotNull($log);
+        $this->assertStringContainsString('Ποσό από', $log->description);
+        $this->assertSame('Ποσό', $log->meta['changes'][0]['label'] ?? null);
+    }
+}

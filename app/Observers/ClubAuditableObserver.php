@@ -33,6 +33,7 @@ use App\Models\StockMovement;
 use App\Models\Training;
 use App\Models\WarehouseProduct;
 use App\Services\Audit\ClubActivityLogger;
+use App\Services\Audit\ClubActivityNarrator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 
@@ -112,21 +113,10 @@ class ClubAuditableObserver
         $label = $this->subjectLabel($model);
         $action = $meta['type'].'.'.$verb;
         $summary = trim($summaryVerb.' '.$meta['label']);
-        $description = $label !== '' ? $label : class_basename($model).' #'.$model->getKey();
-
-        if ($changes !== []) {
-            $bits = [];
-            foreach (array_slice($changes, 0, 12, true) as $field => $newValue) {
-                if (in_array($field, ['password', 'remember_token', 'meta', 'smtp', 'sms', 'push', 'viva', 'stripe', 'eurobank'], true)) {
-                    continue;
-                }
-                $old = $model->getOriginal($field);
-                $bits[] = $field.': «'.$this->stringify($old).'» → «'.$this->stringify($newValue).'»';
-            }
-            if ($bits !== []) {
-                $description .= ' · '.implode(' · ', $bits);
-            }
-        }
+        $subject = $label !== '' ? $label : class_basename($model).' #'.$model->getKey();
+        $narrator = app(ClubActivityNarrator::class);
+        $rows = $changes === [] ? [] : $narrator->changeRows($model, $changes);
+        $description = $narrator->sentence($subject, $rows);
 
         app(ClubActivityLogger::class)->record(
             $clubId,
@@ -135,7 +125,12 @@ class ClubAuditableObserver
             Str::limit($description, 2000, '…'),
             $meta['type'],
             (string) $model->getKey(),
-            $changes === [] ? [] : ['changed_fields' => array_keys($changes)],
+            [
+                'kind' => 'change',
+                'result' => 'Η αποθήκευση ολοκληρώθηκε.',
+                'changes' => $rows,
+                'changed_fields' => array_keys($changes),
+            ],
         );
     }
 
@@ -188,25 +183,10 @@ class ClubAuditableObserver
         if ($model instanceof RentalBooking) {
             return trim((string) ($model->customer_name ?? 'Κράτηση'));
         }
+        if ($model instanceof ParentAthleteLink) {
+            return 'σύνδεση γονέα';
+        }
 
         return '';
-    }
-
-    private function stringify(mixed $value): string
-    {
-        if ($value === null) {
-            return '';
-        }
-        if (is_bool($value)) {
-            return $value ? 'ναι' : 'όχι';
-        }
-        if (is_scalar($value)) {
-            return Str::limit((string) $value, 80, '…');
-        }
-        if (is_array($value)) {
-            return Str::limit(json_encode($value, JSON_UNESCAPED_UNICODE) ?: '', 80, '…');
-        }
-
-        return '…';
     }
 }

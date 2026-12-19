@@ -94,6 +94,19 @@ class ClubActivityLogger
                 $meta['actor_email'] = $user->email;
             }
 
+            $request = request();
+            if ($request) {
+                $meta['path'] ??= '/'.ltrim($request->path(), '/');
+                $meta['method'] ??= $request->method();
+                $meta['user_agent'] ??= Str::limit((string) $request->userAgent(), 180);
+                $routeName = $request->route()?->getName();
+                if (is_string($routeName) && $routeName !== '') {
+                    $meta['route'] ??= $routeName;
+                }
+            }
+
+            $meta['kind'] ??= app(ClubActivityNarrator::class)->kindForAction($action);
+
             ClubActivityLog::query()->create([
                 'club_id' => $clubId,
                 'user_id' => $user?->id,

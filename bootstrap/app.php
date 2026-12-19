@@ -4,6 +4,7 @@ use App\Http\Middleware\EnsureClubContext;
 use App\Http\Middleware\EnsureClubModule;
 use App\Http\Middleware\EnsurePlatformAdmin;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\RecordClubActivityTrail;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -28,6 +29,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'club' => EnsureClubContext::class,
             'club.module' => EnsureClubModule::class,
+            'club.activity' => RecordClubActivityTrail::class,
             'platform' => EnsurePlatformAdmin::class,
         ]);
 
