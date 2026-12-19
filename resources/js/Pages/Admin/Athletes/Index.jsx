@@ -14,6 +14,7 @@ export default function Index({
     classes,
     healthNoticeRows = [],
     pendingApplications = [],
+    pendingDocuments = 0,
     capabilities = {},
     license_usage = null,
 }) {
@@ -257,6 +258,27 @@ export default function Index({
                     >
                         {healthNoticeBusy ? 'Αποστολή…' : 'Υπενθύμιση λήξεων'}
                     </button>
+                </section>
+            )}
+
+            {pendingDocuments > 0 && (
+                <section className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 className="text-base font-semibold text-amber-950">Έγγραφα σε έλεγχο</h3>
+                            <p className="text-sm text-amber-900">
+                                {pendingDocuments === 1
+                                    ? '1 έγγραφο από γονέα περιμένει έγκριση.'
+                                    : `${pendingDocuments} έγγραφα από γονείς περιμένουν έγκριση.`}
+                            </p>
+                        </div>
+                        <Link
+                            href={route('admin.athlete-documents.index')}
+                            className="rounded-md bg-teal-700 px-3 py-1.5 text-sm text-white"
+                        >
+                            Έλεγχος εγγράφων
+                        </Link>
+                    </div>
                 </section>
             )}
 

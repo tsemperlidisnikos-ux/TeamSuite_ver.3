@@ -10,6 +10,7 @@ use App\Models\Announcement;
 use App\Models\Association;
 use App\Models\Athlete;
 use App\Models\AthleteChangeLog;
+use App\Models\AthleteDocument;
 use App\Models\AthleteTransaction;
 use App\Models\Attendance;
 use App\Models\ClothingPackage;
@@ -232,6 +233,12 @@ class AthleteController extends Controller
             'license_usage' => $licenseUsage,
             'healthNoticeRows' => $isDoctor ? [] : $healthNoticeRows,
             'pendingApplications' => $isDoctor ? [] : $pendingApplications,
+            'pendingDocuments' => Roles::canReviewAthleteDocuments($isPlatformAdmin, $clubRole)
+                ? AthleteDocument::query()->withoutGlobalScopes()
+                    ->where('club_id', $this->clubId($request))
+                    ->where('status', AthleteDocument::STATUS_PENDING)
+                    ->count()
+                : 0,
             'capabilities' => [
                 'isDoctor' => $isDoctor,
                 'isCoach' => $isCoach,
@@ -689,6 +696,17 @@ class AthleteController extends Controller
             'joinUrl' => ($slug = Club::query()->whereKey($athlete->club_id)->value('slug'))
                 ? url('/join/'.$slug)
                 : null,
+            'documents' => AthleteDocument::query()->withoutGlobalScopes()
+                ->where('club_id', $athlete->club_id)
+                ->where('athlete_id', $athlete->id)
+                ->orderByDesc('created_at')
+                ->get()
+                ->map(fn (AthleteDocument $document) => $document->toPortalArray())
+                ->values(),
+            'canReviewDocuments' => Roles::canReviewAthleteDocuments(
+                (bool) $request->user()?->is_platform_admin,
+                $request->user()?->roleInClub($request->attributes->get('currentClub') ?? $request->user()?->activeClub),
+            ),
         ]);
     }
 

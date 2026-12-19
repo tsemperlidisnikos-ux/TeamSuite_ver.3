@@ -8,6 +8,7 @@ use App\Models\Announcement;
 use App\Models\Association;
 use App\Models\Athlete;
 use App\Models\AthleteChangeLog;
+use App\Models\AthleteDocument;
 use App\Models\AthleteTransaction;
 use App\Models\Attendance;
 use App\Models\BudgetLine;
@@ -202,6 +203,7 @@ class TeamSuiteClubExporter
             'clubMembers' => $this->exportClubMembers($clubId),
             'classes' => $this->exportClasses($clubId),
             'students' => $this->exportStudents($clubId),
+            'athleteDocuments' => $this->exportAthleteDocuments($clubId),
             'parentLinks' => $this->exportParentLinks($clubId),
             'schedule' => $this->exportSchedule($clubId),
             'trainings' => $this->exportTrainings($clubId),
@@ -506,6 +508,34 @@ class TeamSuiteClubExporter
                 'receivesPush' => (bool) $l->receives_push,
                 'receivesSms' => (bool) $l->receives_sms,
             ], fn ($v) => $v !== null))
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function exportAthleteDocuments(string $clubId): array
+    {
+        return AthleteDocument::query()
+            ->withoutGlobalScopes()
+            ->where('club_id', $clubId)
+            ->orderBy('created_at')
+            ->get()
+            ->map(fn (AthleteDocument $document) => array_filter([
+                'id' => $this->exportId($document),
+                'athleteId' => $this->mappedId('students', $document->athlete_id),
+                'kind' => $document->kind,
+                'disk' => $document->disk,
+                'path' => $document->path,
+                'originalName' => $document->original_name,
+                'mime' => $document->mime,
+                'sizeBytes' => $document->size_bytes,
+                'status' => $document->status,
+                'expiresOn' => optional($document->expires_on)->format('Y-m-d'),
+                'reviewNote' => $document->review_note,
+                'reviewedAt' => optional($document->reviewed_at)?->toIso8601String(),
+            ], fn ($value) => $value !== null))
             ->values()
             ->all();
     }

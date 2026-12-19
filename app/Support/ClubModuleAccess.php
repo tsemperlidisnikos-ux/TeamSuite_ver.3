@@ -16,6 +16,7 @@ final class ClubModuleAccess
     private const ROUTE_MODULE = [
         'dashboard' => 'dashboard',
         'admin.athletes' => 'athletes',
+        'admin.athlete-documents' => 'athletes',
         'admin.attendance' => 'attendance',
         'admin.transactions' => 'transactions',
         'admin.classes' => 'classes',

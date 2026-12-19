@@ -1027,6 +1027,12 @@ export default function Index({
 
             {tab === 'seasons' && (
                 <div className="max-w-xl space-y-4">
+                    <Link
+                        href={route('admin.settings.seasons.rollover')}
+                        className="inline-flex rounded-md bg-ts-accent px-3 py-1.5 text-sm text-ts-accent-fg"
+                    >
+                        Οδηγός νέας σεζόν
+                    </Link>
                     <form
                         className={`${card} grid gap-2 sm:grid-cols-2`}
                         onSubmit={(e) => {

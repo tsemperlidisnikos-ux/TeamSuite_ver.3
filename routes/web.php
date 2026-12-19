@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\AcademyClassController;
 use App\Http\Controllers\Admin\AnnouncementController;
 use App\Http\Controllers\Admin\AssociationController;
 use App\Http\Controllers\Admin\AthleteController;
+use App\Http\Controllers\Admin\AthleteDocumentController;
 use App\Http\Controllers\Admin\AttendanceController;
 use App\Http\Controllers\Admin\BackupRestoreController;
 use App\Http\Controllers\Admin\CalendarController;
@@ -23,6 +24,7 @@ use App\Http\Controllers\Admin\ProtocolController;
 use App\Http\Controllers\Admin\ReceiptController;
 use App\Http\Controllers\Admin\RentalController;
 use App\Http\Controllers\Admin\ScheduleController;
+use App\Http\Controllers\Admin\SeasonRolloverController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\SportController;
 use App\Http\Controllers\Admin\StaffMemberController;
@@ -75,6 +77,8 @@ Route::middleware(['auth', 'verified', 'club', 'club.module'])->group(function (
     Route::post('/admin/athletes/applications/{id}/approve', [AthleteController::class, 'approveApplication'])->name('admin.athletes.applications.approve');
     Route::post('/admin/athletes/applications/{id}/reject', [AthleteController::class, 'rejectApplication'])->name('admin.athletes.applications.reject');
     Route::post('/admin/athletes/health-reminders', [AthleteController::class, 'remindHealthCards'])->name('admin.athletes.health-reminders');
+    Route::get('/admin/athlete-documents', [AthleteDocumentController::class, 'index'])->name('admin.athlete-documents.index');
+    Route::post('/admin/athlete-documents/{id}/review', [AthleteDocumentController::class, 'review'])->name('admin.athlete-documents.review');
     Route::get('/admin/athletes/{id}', [AthleteController::class, 'show'])->name('admin.athletes.show');
     Route::patch('/admin/athletes/{id}', [AthleteController::class, 'update'])->name('admin.athletes.update');
     Route::delete('/admin/athletes/{id}', [AthleteController::class, 'destroy'])->name('admin.athletes.destroy');
@@ -218,6 +222,8 @@ Route::middleware(['auth', 'verified', 'club', 'club.module'])->group(function (
     Route::post('/admin/settings/seasons', [SettingsController::class, 'storeSeason'])->name('admin.settings.seasons.store');
     Route::patch('/admin/settings/seasons/{id}', [SettingsController::class, 'updateSeason'])->name('admin.settings.seasons.update');
     Route::delete('/admin/settings/seasons/{id}', [SettingsController::class, 'destroySeason'])->name('admin.settings.seasons.destroy');
+    Route::get('/admin/settings/seasons/rollover', [SeasonRolloverController::class, 'show'])->name('admin.settings.seasons.rollover');
+    Route::post('/admin/settings/seasons/rollover', [SeasonRolloverController::class, 'store'])->name('admin.settings.seasons.rollover.store');
 
     Route::post('/admin/settings/associations', [SettingsController::class, 'storeAssociation'])->name('admin.settings.associations.store');
     Route::delete('/admin/settings/associations/{id}', [SettingsController::class, 'destroyAssociation'])->name('admin.settings.associations.destroy');
@@ -335,6 +341,11 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/app/parent', [ParentPortalController::class, 'index'])->name('portal.parent');
     Route::post('/app/parent/absence', [ParentPortalController::class, 'submitAbsence'])->name('portal.parent.absence');
+    Route::post('/app/parent/documents', [ParentPortalController::class, 'storeDocument'])
+        ->middleware('throttle:20,1')
+        ->name('portal.parent.documents.store');
+    Route::get('/athlete-documents/{id}/file', [AthleteDocumentController::class, 'file'])
+        ->name('athlete-documents.file');
     Route::post('/app/parent/checkout', [OnlineCheckoutController::class, 'store'])
         ->middleware('throttle:20,1')
         ->name('portal.parent.checkout');

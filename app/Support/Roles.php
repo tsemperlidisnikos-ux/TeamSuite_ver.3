@@ -157,4 +157,22 @@ final class Roles
 
         return in_array($clubRole, [self::ADMIN, self::SECRETARIAT], true);
     }
+
+    public static function canReviewAthleteDocuments(bool $isPlatformAdmin, ?string $clubRole): bool
+    {
+        if ($isPlatformAdmin) {
+            return true;
+        }
+
+        return in_array($clubRole, [self::ADMIN, self::SECRETARIAT, self::DOCTOR], true);
+    }
+
+    public static function canRunSeasonRollover(bool $isPlatformAdmin, ?string $clubRole): bool
+    {
+        if ($isPlatformAdmin) {
+            return true;
+        }
+
+        return in_array($clubRole, [self::ADMIN, self::SECRETARIAT], true);
+    }
 }

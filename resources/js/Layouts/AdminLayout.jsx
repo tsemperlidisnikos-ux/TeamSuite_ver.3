@@ -29,6 +29,7 @@ export default function AdminLayout({ title, children, compact = false }) {
         !!isPlatformAdmin || clubRole === 'admin' || clubRole === 'secretariat';
     const lowStock = Number(clubAlerts?.lowStock || 0);
     const pendingRegs = Number(clubAlerts?.pendingRegistrations || 0);
+    const pendingDocuments = Number(clubAlerts?.pendingDocuments || 0);
     const clubName = currentClub?.name || 'TeamSuite';
     const headerTitle =
         (currentClub?.header_title || '').trim() || clubName;
@@ -226,6 +227,15 @@ export default function AdminLayout({ title, children, compact = false }) {
                                 title="Εκκρεμείς αιτήσεις εγγραφής"
                             >
                                 {badgeText(pendingRegs)} αιτήσεις
+                            </Link>
+                        )}
+                        {pendingDocuments > 0 && (
+                            <Link
+                                href={route('admin.athlete-documents.index')}
+                                className="hidden rounded-full bg-amber-500 px-2 py-0.5 text-xs font-medium text-amber-950 sm:inline"
+                                title="Έγγραφα σε έλεγχο"
+                            >
+                                {badgeText(pendingDocuments)} έγγραφα
                             </Link>
                         )}
                         <div className="hidden text-right sm:block">

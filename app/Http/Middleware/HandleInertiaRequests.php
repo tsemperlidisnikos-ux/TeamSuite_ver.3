@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\AthleteDocument;
 use App\Models\RegistrationApplication;
 use App\Models\WarehouseProduct;
 use App\Services\Backup\ClubBackupProgress;
@@ -89,9 +90,17 @@ class HandleInertiaRequests extends Middleware
                         ->whereColumn('stock_qty', '<=', 'low_stock_threshold')
                         ->count()
                     : 0,
+                'pendingDocuments' => in_array('athletes', $enabledModules, true)
+                    && Roles::canReviewAthleteDocuments((bool) $user?->is_platform_admin, $user?->roleInClub($club))
+                    ? AthleteDocument::query()->withoutGlobalScopes()
+                        ->where('club_id', $club->id)
+                        ->where('status', AthleteDocument::STATUS_PENDING)
+                        ->count()
+                    : 0,
             ] : [
                 'pendingRegistrations' => 0,
                 'lowStock' => 0,
+                'pendingDocuments' => 0,
             ],
             'platformBranding' => [
                 'appName' => $platformConfig['appName'] ?? 'TeamSuite',

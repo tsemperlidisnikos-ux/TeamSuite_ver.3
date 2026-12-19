@@ -57,6 +57,7 @@ export default function ParentHome({
     recent_attendance = [],
     payment_history = [],
     receipts = [],
+    documents = [],
     progress_reports = [],
     progress_skill_labels = {},
     clubName = '',
@@ -67,6 +68,11 @@ export default function ParentHome({
     const flash = usePage().props.flash;
     const [tab, setTabState] = useState(() => resolveInitialTab(tabProp));
     const [absenceAthleteId, setAbsenceAthleteId] = useState(athletes[0]?.id || '');
+    const [documentAthleteId, setDocumentAthleteId] = useState(athletes[0]?.id || '');
+    const [documentKind, setDocumentKind] = useState('health_card');
+    const [documentExpires, setDocumentExpires] = useState('');
+    const [documentFile, setDocumentFile] = useState(null);
+    const [documentBusy, setDocumentBusy] = useState(false);
     const [receiptRow, setReceiptRow] = useState(null);
     const receiptList = useMemo(
         () =>
@@ -639,6 +645,145 @@ export default function ParentHome({
                 ) : null}
 
                 {tab === 'documents' && athletes.length > 0 ? (
+                    <>
+                    {flash?.success ? (
+                        <p className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+                            {flash.success}
+                        </p>
+                    ) : null}
+                    {flash?.error ? (
+                        <p className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
+                            {flash.error}
+                        </p>
+                    ) : null}
+                    <PortalPanel title="Ανέβασμα εγγράφου" icon="⬆️">
+                        <p className="mb-3 text-xs text-ts-muted">
+                            Ανεβάστε κάρτα υγείας, φωτογραφία ή συναίνεση. Η γραμματεία τα ελέγχει πριν ενημερωθεί ο φάκελος.
+                        </p>
+                        <form
+                            className="grid gap-2 sm:grid-cols-2"
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                if (!documentFile || !documentAthleteId) {
+                                    return;
+                                }
+                                setDocumentBusy(true);
+                                router.post(
+                                    route('portal.parent.documents.store'),
+                                    {
+                                        athlete_id: documentAthleteId,
+                                        kind: documentKind,
+                                        file: documentFile,
+                                        expires_on: documentKind === 'health_card' ? documentExpires : '',
+                                    },
+                                    {
+                                        forceFormData: true,
+                                        preserveScroll: true,
+                                        onFinish: () => setDocumentBusy(false),
+                                        onSuccess: () => {
+                                            setDocumentFile(null);
+                                            setDocumentExpires('');
+                                        },
+                                    },
+                                );
+                            }}
+                        >
+                            <label className="text-xs text-ts-muted">
+                                Αθλητής
+                                <select
+                                    className="mt-1 w-full rounded-md border border-ts-border bg-ts-surface px-2 py-1.5 text-sm text-ts-fg"
+                                    value={documentAthleteId}
+                                    onChange={(event) => setDocumentAthleteId(event.target.value)}
+                                >
+                                    {athletes.map((athlete) => (
+                                        <option key={athlete.id} value={athlete.id}>
+                                            {athlete.last_name} {athlete.first_name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                            <label className="text-xs text-ts-muted">
+                                Είδος
+                                <select
+                                    className="mt-1 w-full rounded-md border border-ts-border bg-ts-surface px-2 py-1.5 text-sm text-ts-fg"
+                                    value={documentKind}
+                                    onChange={(event) => setDocumentKind(event.target.value)}
+                                >
+                                    <option value="health_card">Κάρτα υγείας</option>
+                                    <option value="photo">Φωτογραφία</option>
+                                    <option value="consent">Συναίνεση</option>
+                                    <option value="other">Άλλο έγγραφο</option>
+                                </select>
+                            </label>
+                            {documentKind === 'health_card' ? (
+                                <label className="text-xs text-ts-muted">
+                                    Λήξη κάρτας υγείας
+                                    <input
+                                        type="date"
+                                        required
+                                        className="mt-1 w-full rounded-md border border-ts-border bg-ts-surface px-2 py-1.5 text-sm text-ts-fg"
+                                        value={documentExpires}
+                                        onChange={(event) => setDocumentExpires(event.target.value)}
+                                    />
+                                </label>
+                            ) : null}
+                            <label className="text-xs text-ts-muted sm:col-span-2">
+                                Αρχείο PDF ή εικόνα, έως 8MB
+                                <input
+                                    type="file"
+                                    required
+                                    accept=".pdf,image/jpeg,image/png,image/webp"
+                                    className="mt-1 block w-full text-sm text-ts-fg"
+                                    onChange={(event) => setDocumentFile(event.target.files?.[0] || null)}
+                                />
+                            </label>
+                            <button
+                                type="submit"
+                                disabled={documentBusy}
+                                className="rounded-md bg-ts-accent px-3 py-1.5 text-sm text-ts-accent-fg disabled:opacity-50"
+                            >
+                                {documentBusy ? 'Ανέβασμα…' : 'Ανέβασμα για έλεγχο'}
+                            </button>
+                        </form>
+                    </PortalPanel>
+                    <PortalPanel title="Έγγραφα που ανεβάσατε" icon="📎">
+                        <PortalTable
+                            columns={[
+                                {
+                                    key: 'athlete',
+                                    label: 'Αθλητής',
+                                    render: (row) => {
+                                        const athlete = athletes.find((item) => item.id === row.athlete_id);
+                                        return athlete ? `${athlete.last_name} ${athlete.first_name}` : '—';
+                                    },
+                                },
+                                { key: 'kind_label', label: 'Είδος' },
+                                {
+                                    key: 'status_label',
+                                    label: 'Κατάσταση',
+                                    render: (row) => (
+                                        <span>
+                                            {row.status_label}
+                                            {row.review_note ? (
+                                                <span className="mt-1 block text-xs text-ts-muted">{row.review_note}</span>
+                                            ) : null}
+                                        </span>
+                                    ),
+                                },
+                                {
+                                    key: 'file',
+                                    label: 'Αρχείο',
+                                    render: (row) => (
+                                        <a href={row.file_url} className="text-ts-accent underline" target="_blank" rel="noreferrer">
+                                            {row.original_name}
+                                        </a>
+                                    ),
+                                },
+                            ]}
+                            rows={documents}
+                            empty="Δεν έχετε ανεβάσει έγγραφα ακόμα."
+                        />
+                    </PortalPanel>
                     <PortalPanel title="Ιατρικά & συναίνεση" icon="📄">
                         <p className="mb-3 text-xs text-ts-muted">
                             Ενημερωτική εικόνα από τα στοιχεία του συλλόγου. Για διορθώσεις επικοινωνήστε με
@@ -706,6 +851,7 @@ export default function ParentHome({
                             rows={athletes.map((a) => ({ ...a, id: a.id }))}
                         />
                     </PortalPanel>
+                    </>
                 ) : null}
             </main>
 

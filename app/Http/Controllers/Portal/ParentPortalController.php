@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Portal;
 use App\Http\Controllers\Controller;
 use App\Models\Announcement;
 use App\Models\Athlete;
+use App\Models\AthleteDocument;
 use App\Models\AthleteTransaction;
 use App\Models\Attendance;
 use App\Models\Club;
@@ -15,6 +16,7 @@ use App\Models\ProgressReport;
 use App\Models\Scopes\ClubScope;
 use App\Models\SportMatch;
 use App\Models\Training;
+use App\Services\Documents\AthleteDocumentService;
 use App\Services\Payments\OnlineCheckoutService;
 use App\Support\ProgressRating;
 use App\Support\Roles;
@@ -30,6 +32,7 @@ class ParentPortalController extends Controller
 {
     public function __construct(
         private readonly OnlineCheckoutService $checkouts,
+        private readonly AthleteDocumentService $documents,
     ) {}
 
     public function index(Request $request): Response
@@ -152,6 +155,7 @@ class ParentPortalController extends Controller
             'receipts' => $paymentHistory
                 ->filter(fn (array $row) => filled($row['receipt_number'] ?? null))
                 ->values(),
+            'documents' => $this->familyDocuments($clubId, $athleteIds),
             'progress_reports' => $this->familyProgressReports($clubId, $athleteIds),
             'progress_skill_labels' => ProgressRating::skillLabels(),
             'clubName' => $club instanceof Club ? (string) $club->name : '',
@@ -255,6 +259,64 @@ class ParentPortalController extends Controller
             'success',
             'Η αιτιολόγηση απουσίας καταχωρήθηκε και είναι ορατή στον προπονητή.',
         );
+    }
+
+    public function storeDocument(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        $club = $request->attributes->get('currentClub') ?? $user?->activeClub;
+        $role = $user?->is_platform_admin
+            ? Roles::PLATFORM_ADMIN
+            : $user?->roleInClub($club);
+
+        if ($role !== Roles::PARENT) {
+            abort(403);
+        }
+
+        $data = $request->validate([
+            'athlete_id' => ['required', 'uuid'],
+            'kind' => ['required', 'in:health_card,photo,consent,other'],
+            'file' => ['required', 'file', 'max:8192', 'mimes:pdf,jpg,jpeg,png,webp'],
+            'expires_on' => ['nullable', 'date', 'required_if:kind,health_card'],
+        ], [
+            'file.required' => 'Επιλέξτε αρχείο.',
+            'file.max' => 'Το αρχείο πρέπει να είναι έως 8MB.',
+            'file.mimes' => 'Επιτρέπονται PDF, JPG, PNG ή WEBP.',
+            'expires_on.required_if' => 'Συμπληρώστε την ημερομηνία λήξης της κάρτας υγείας.',
+        ]);
+
+        $clubId = (string) $user->active_club_id;
+        $this->documents->storeFromParent(
+            $user,
+            $clubId,
+            $data['athlete_id'],
+            $data['kind'],
+            $request->file('file'),
+            $data['expires_on'] ?? null,
+        );
+
+        return back()->with('success', 'Το έγγραφο ανέβηκε και περιμένει έλεγχο από τη γραμματεία.');
+    }
+
+    /**
+     * @param  Collection<int, string>  $athleteIds
+     * @return list<array<string, mixed>>
+     */
+    private function familyDocuments(?string $clubId, Collection $athleteIds): array
+    {
+        if (! $clubId || $athleteIds->isEmpty()) {
+            return [];
+        }
+
+        return AthleteDocument::query()->withoutGlobalScopes()
+            ->where('club_id', $clubId)
+            ->whereIn('athlete_id', $athleteIds)
+            ->orderByDesc('created_at')
+            ->limit(80)
+            ->get()
+            ->map(fn (AthleteDocument $document) => $document->toPortalArray())
+            ->values()
+            ->all();
     }
 
     private function resolveTab(mixed $raw): string

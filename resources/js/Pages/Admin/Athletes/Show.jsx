@@ -217,6 +217,8 @@ export default function Show({
     lastPayment = null,
     nextTraining = null,
     joinUrl = null,
+    documents = [],
+    canReviewDocuments = false,
 }) {
     const page = usePage();
     const flash = page.props.flash;
@@ -1268,6 +1270,30 @@ export default function Show({
                                     ΑΜΚΑ — όπως στο TeamSuite.
                                 </p>
                             </div>
+                        </div>
+                        <div className="mt-4 border-t border-ts-border pt-3">
+                            <div className="mb-2 flex items-center justify-between gap-2">
+                                <h3 className="text-sm font-semibold text-ts-fg">Έγγραφα από γονείς</h3>
+                                {canReviewDocuments ? (
+                                    <Link href={route('admin.athlete-documents.index')} className="text-sm text-ts-accent underline">
+                                        Έλεγχος
+                                    </Link>
+                                ) : null}
+                            </div>
+                            {documents.length === 0 ? (
+                                <p className="text-sm text-ts-muted">Δεν έχουν ανέβει έγγραφα.</p>
+                            ) : (
+                                <ul className="space-y-1 text-sm">
+                                    {documents.map((document) => (
+                                        <li key={document.id} className="flex flex-wrap items-center justify-between gap-2">
+                                            <a href={document.file_url} target="_blank" rel="noreferrer" className="text-ts-accent underline">
+                                                {document.kind_label} · {document.original_name}
+                                            </a>
+                                            <span className="text-ts-muted">{document.status_label}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
                         </div>
                     </Card>
                 )}

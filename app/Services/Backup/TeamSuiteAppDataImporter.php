@@ -8,6 +8,7 @@ use App\Models\Announcement;
 use App\Models\Association;
 use App\Models\Athlete;
 use App\Models\AthleteChangeLog;
+use App\Models\AthleteDocument;
 use App\Models\AthleteTransaction;
 use App\Models\Attendance;
 use App\Models\BudgetLine;
@@ -51,6 +52,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class TeamSuiteAppDataImporter
@@ -116,6 +118,7 @@ class TeamSuiteAppDataImporter
             is_array($appData['students'] ?? null) ? $appData['students'] : []
         );
         $counts['parentLinks'] = $this->importParentLinks($clubId, $appData['parentLinks'] ?? []);
+        $counts['athleteDocuments'] = $this->importAthleteDocuments($clubId, $appData['athleteDocuments'] ?? []);
         $counts['schedule'] = $this->importSchedule($clubId, $appData['schedule'] ?? []);
         $counts['trainings'] = $this->importTrainings($clubId, $appData['trainings'] ?? []);
         $counts['attendance'] = $this->importAttendance($clubId, $appData['attendance'] ?? []);
@@ -188,6 +191,15 @@ class TeamSuiteAppDataImporter
             DB::table('academy_class_athlete')->whereIn('athlete_id', $athleteIds)->delete();
         }
 
+        $documentFiles = AthleteDocument::query()->withoutGlobalScopes()
+            ->where('club_id', $clubId)
+            ->get(['disk', 'path']);
+        foreach ($documentFiles as $documentFile) {
+            if ($documentFile->path && Storage::disk($documentFile->disk ?: 'public')->exists($documentFile->path)) {
+                Storage::disk($documentFile->disk ?: 'public')->delete($documentFile->path);
+            }
+        }
+
         $models = [
             AmkaAccessLog::class,
             GdprAuditLog::class,
@@ -195,6 +207,7 @@ class TeamSuiteAppDataImporter
             Attendance::class,
             ProgressReport::class,
             ParentAthleteLink::class,
+            AthleteDocument::class,
             ReceiptIssue::class,
             AthleteTransaction::class,
             StockMovement::class,
@@ -822,6 +835,52 @@ class TeamSuiteAppDataImporter
         $meta['primary_class_id'] = $primaryId;
         $athlete->meta = $meta;
         $athlete->save();
+    }
+
+    /** @param  list<array<string, mixed>>  $rows */
+    private function importAthleteDocuments(string $clubId, array $rows): int
+    {
+        $count = 0;
+        foreach ($rows as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+            $athleteId = $this->resolveMap('students', $row['athleteId'] ?? $row['athlete_id'] ?? null);
+            $path = trim((string) ($row['path'] ?? ''));
+            if (! $athleteId || $path === '') {
+                continue;
+            }
+
+            $kind = (string) ($row['kind'] ?? AthleteDocument::KIND_OTHER);
+            if (! in_array($kind, AthleteDocument::kinds(), true)) {
+                $kind = AthleteDocument::KIND_OTHER;
+            }
+            $status = (string) ($row['status'] ?? AthleteDocument::STATUS_PENDING);
+            if (! in_array($status, [
+                AthleteDocument::STATUS_PENDING,
+                AthleteDocument::STATUS_APPROVED,
+                AthleteDocument::STATUS_REJECTED,
+            ], true)) {
+                $status = AthleteDocument::STATUS_PENDING;
+            }
+
+            $this->upsert(AthleteDocument::class, $clubId, $row, [
+                'athlete_id' => $athleteId,
+                'kind' => $kind,
+                'disk' => (string) ($row['disk'] ?? 'public'),
+                'path' => $path,
+                'original_name' => (string) ($row['originalName'] ?? $row['original_name'] ?? 'document'),
+                'mime' => $row['mime'] ?? null,
+                'size_bytes' => (int) ($row['sizeBytes'] ?? $row['size_bytes'] ?? 0),
+                'status' => $status,
+                'expires_on' => $row['expiresOn'] ?? $row['expires_on'] ?? null,
+                'review_note' => $row['reviewNote'] ?? $row['review_note'] ?? null,
+                'reviewed_at' => $row['reviewedAt'] ?? $row['reviewed_at'] ?? null,
+            ]);
+            $count++;
+        }
+
+        return $count;
     }
 
     /** @param  list<array<string, mixed>>  $rows */
