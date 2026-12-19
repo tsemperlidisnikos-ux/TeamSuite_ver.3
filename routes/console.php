@@ -1,7 +1,6 @@
 <?php
 
 use App\Jobs\CheckHostingBalanceJob;
-use App\Jobs\ClubBackupJob;
 use App\Jobs\ExportClubActivityDailyJob;
 use App\Jobs\GdprRetentionJob;
 use App\Jobs\GenerateFeeChargesJob;
@@ -19,6 +18,6 @@ Schedule::job(new GenerateFeeChargesJob)->dailyAt('06:00');
 Schedule::job(new HealthCardNoticeJob)->dailyAt('07:00');
 Schedule::job(new WarehouseLowStockJob)->dailyAt('08:00');
 Schedule::job(new GdprRetentionJob)->dailyAt('03:30');
-Schedule::job(new ClubBackupJob)->dailyAt('02:00')->withoutOverlapping(120);
+Schedule::command('platform:run-due-backups')->everyMinute()->withoutOverlapping(10);
 Schedule::job(new ExportClubActivityDailyJob)->dailyAt('00:30')->withoutOverlapping();
 Schedule::job(new CheckHostingBalanceJob)->dailyAt('09:00')->withoutOverlapping();

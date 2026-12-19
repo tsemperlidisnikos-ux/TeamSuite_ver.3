@@ -19,6 +19,15 @@ class ClubBackupJob implements ShouldQueue
 
     public int $timeout = 1200;
 
+    /**
+     * @param  list<string>|null  $clubIds
+     */
+    public function __construct(
+        public ?array $clubIds = null,
+        public bool $uploadToDrive = true,
+        public bool $requireDriveUpload = false,
+    ) {}
+
     public function handle(
         TeamSuiteClubExporter $exporter,
         GoogleDriveBackupService $drive,
@@ -29,7 +38,12 @@ class ClubBackupJob implements ShouldQueue
         $driveError = null;
 
         try {
-            Club::query()->where('is_active', true)->each(function (Club $club) use ($exporter, $drive, &$uploaded, &$driveError) {
+            $clubs = Club::query()->where('is_active', true);
+            if (is_array($this->clubIds)) {
+                $clubs->whereIn('id', $this->clubIds);
+            }
+
+            $clubs->each(function (Club $club) use ($exporter, $drive, &$uploaded, &$driveError) {
                 try {
                     $payload = $exporter->export($club);
                     $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
@@ -53,7 +67,7 @@ class ClubBackupJob implements ShouldQueue
                         ],
                     ]);
 
-                    if ($drive->shouldUploadClub((string) $club->id) && is_string($json) && $json !== '') {
+                    if ($this->uploadToDrive && $drive->shouldUploadClub((string) $club->id) && is_string($json) && $json !== '') {
                         try {
                             $drive->uploadClubJson($club, $json, now());
                             $uploaded[] = (string) $club->id;
@@ -76,7 +90,15 @@ class ClubBackupJob implements ShouldQueue
             });
 
             $status = $drive->publicStatus();
-            if ($status['connected'] && $status['enabled']) {
+            if ($this->requireDriveUpload && $this->uploadToDrive) {
+                if (! $status['connected']) {
+                    $driveError = 'Το Google Drive δεν είναι συνδεδεμένο.';
+                } elseif (! $status['enabled']) {
+                    $driveError = 'Το ανέβασμα στο Google Drive δεν είναι ενεργό.';
+                }
+            }
+
+            if ($status['connected'] && ($status['enabled'] || ($this->requireDriveUpload && $this->uploadToDrive))) {
                 $drive->recordUploadResult($uploaded, $driveError);
             }
         } finally {

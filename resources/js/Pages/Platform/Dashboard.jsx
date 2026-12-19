@@ -1321,9 +1321,10 @@ export default function Dashboard({
                         {activeItem?.id === 'schedule' && (
                             <Panel>
                                 <p className="mb-3 text-sm text-ts-muted">
-                                    Ορίστε πότε γίνεται full backup εφαρμογής και ανά σύλλογο. Το
-                                    υπάρχον cron εκτελεί{' '}
-                                    <code className="text-ts-fg-soft">ClubBackupJob</code> στις 02:00.
+                                    Ορίστε πότε γίνεται full backup εφαρμογής και ανά σύλλογο. Η ώρα
+                                    είναι ώρα Ελλάδας και ελέγχεται κάθε λεπτό. Ο τρόπος Cloud /
+                                    δίσκος ανεβάζει το αντίγραφο στο Google Drive, αν το ανέβασμα
+                                    είναι ενεργό.
                                 </p>
                                 {['fullApp', 'perClub'].map((key) => {
                                     const rule =

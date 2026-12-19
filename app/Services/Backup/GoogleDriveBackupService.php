@@ -211,6 +211,14 @@ class GoogleDriveBackupService
         $this->uploadJsonFile($access, $clubFolderId, $fileName, $json);
     }
 
+    public function uploadPlatformJson(string $json, ?DateTimeInterface $at = null): void
+    {
+        $at ??= now();
+        $access = $this->accessToken();
+        $rootId = $this->rootFolderId($access);
+        $this->uploadJsonFile($access, $rootId, 'TeamSuite platform '.$at->format('Y-m-d_H-i').'.json', $json);
+    }
+
     /**
      * @return array{uploaded: list<string>, error: ?string}
      */
