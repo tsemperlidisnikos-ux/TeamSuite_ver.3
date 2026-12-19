@@ -21,6 +21,9 @@ class TrainingController extends ClubResourceController
     /** @var array<string, AcademyClass|null> */
     private array $classLookup = [];
 
+    /** @var array<string, string> */
+    private array $facilityLookup = [];
+
     public function __construct(
         private readonly MissingAttendanceTrainings $missingAttendance,
     ) {}
@@ -68,6 +71,11 @@ class TrainingController extends ClubResourceController
     public function index(Request $request): Response
     {
         $this->classLookup = [];
+        $this->facilityLookup = Facility::query()->withoutGlobalScopes()
+            ->where('club_id', $this->clubId($request))
+            ->pluck('name', 'id')
+            ->all();
+        $this->repairLegacyTrainings($request);
         $response = parent::index($request);
 
         $clubId = $this->clubId($request);
@@ -141,8 +149,24 @@ class TrainingController extends ClubResourceController
         $meta = is_array($row['meta'] ?? null) ? $row['meta'] : [];
         $row['attendance_required'] = ($meta['attendance_required'] ?? true) !== false;
         $row['facility_id'] = $row['facility_id'] ?? null;
+        $facilityId = is_string($row['facility_id']) ? $row['facility_id'] : null;
+        $row['location'] = Training::locationLabel(
+            is_string($row['title'] ?? null) ? $row['title'] : null,
+            $meta,
+            $facilityId ? ($this->facilityLookup[$facilityId] ?? null) : null,
+        );
 
         return $row;
+    }
+
+    private function repairLegacyTrainings(Request $request): void
+    {
+        $this->clubQuery(Training::class, $request)
+            ->where('title', 'like', 'Legacy%')
+            ->orderBy('id')
+            ->each(function (Training $training) {
+                $training->normalizeLegacyImport();
+            });
     }
 
     public function store(Request $request): RedirectResponse

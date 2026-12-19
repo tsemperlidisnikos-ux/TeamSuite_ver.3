@@ -321,6 +321,9 @@ final class AdminClubResources
                 'empty_message' => 'Πάτα «+ Νέα προπόνηση» για να προσθέσεις την πρώτη.',
                 'search' => ['title', 'status', 'notes'],
                 'status_field' => 'status',
+                'order_by' => [
+                    ['starts_at', 'desc'],
+                ],
                 'filter_options' => [
                     'status' => [
                         ['value' => 'scheduled', 'label' => 'Προγραμματισμένη'],

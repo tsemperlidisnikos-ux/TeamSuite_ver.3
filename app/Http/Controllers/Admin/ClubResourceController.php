@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\Concerns\HandlesClubResources;
 use App\Http\Controllers\Controller;
 use App\Models\AcademyClass;
 use App\Models\Sport;
+use App\Models\Training;
 use App\Support\AdminClubResources;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
@@ -32,6 +33,7 @@ abstract class ClubResourceController extends Controller
         $fieldKeys = array_values(array_unique(array_merge(
             array_column($config['fields'], 'name'),
             ['meta', 'starts_at', 'ends_at', 'academy_class_id', 'score_for', 'score_against', 'home_away', 'status', 'title', 'notes', 'stock_qty', 'sku', 'direction'],
+            $this->resourceKey() === 'trainings' ? ['facility_id'] : [],
         )));
         $q = trim((string) $request->query('q', ''));
         $status = (string) $request->query('status', '');
@@ -104,7 +106,10 @@ abstract class ClubResourceController extends Controller
             $row['date_label'] = $startsDt?->locale('el')->translatedFormat('d M Y') ?? '—';
             $row['start_time'] = $startsDt?->format('H:i') ?? '—';
             $row['end_time'] = $endsDt?->format('H:i') ?? '—';
-            $row['location'] = $row['title'] ?? ($meta['location'] ?? '—');
+            $row['location'] = Training::locationLabel(
+                is_string($row['title'] ?? null) ? $row['title'] : null,
+                $meta,
+            );
             $row['sport'] = $meta['sport'] ?? '—';
             $row['class_name'] = $meta['class_name'] ?? '—';
             $row['notes'] = $row['notes'] ?? '—';

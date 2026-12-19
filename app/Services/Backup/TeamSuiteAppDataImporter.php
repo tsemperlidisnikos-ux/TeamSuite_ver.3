@@ -2526,9 +2526,7 @@ class TeamSuiteAppDataImporter
                 'amount' => 0,
             ], $payload),
             ScheduleSlot::class => array_merge(['weekday' => 1, 'title' => $label], $payload),
-            Training::class => $this->withLegacyScheduleDefaults($payload, [
-                'title' => $label,
-            ]),
+            Training::class => $this->withLegacyScheduleDefaults($payload, []),
             SportMatch::class => $this->withLegacyScheduleDefaults($payload, [
                 'opponent' => $label,
             ], withEnd: false),
