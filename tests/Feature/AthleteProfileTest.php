@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Athlete;
 use App\Models\Club;
+use App\Models\Coach;
 use App\Models\ProgressReport;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -63,7 +64,7 @@ class AthleteProfileTest extends TestCase
                 ->where('athlete.last_name', 'Ιωάννου')
                 ->where('athlete.blood_type', 'A+')
                 ->has('classes')
-                ->has('transactions')
+                ->has('feeSeason.rows', 12)
                 ->has('attendances')
                 ->has('progressReports')
                 ->has('changeLogs')
@@ -139,14 +140,14 @@ class AthleteProfileTest extends TestCase
     {
         ['user' => $user, 'club' => $club] = $this->seedAdminClub();
 
-        \App\Models\Coach::query()->withoutGlobalScopes()->create([
+        Coach::query()->withoutGlobalScopes()->create([
             'id' => (string) Str::uuid(),
             'club_id' => $club->id,
             'first_name' => 'Άκης',
             'last_name' => 'Ενεργός',
             'is_active' => true,
         ]);
-        \App\Models\Coach::query()->withoutGlobalScopes()->create([
+        Coach::query()->withoutGlobalScopes()->create([
             'id' => (string) Str::uuid(),
             'club_id' => $club->id,
             'first_name' => 'Νίκος',

@@ -11,6 +11,7 @@ use App\Models\Club;
 use App\Models\ClubMember;
 use App\Models\ClubSeason;
 use App\Models\ReceiptSeries;
+use App\Services\Fees\AthleteSeasonLedger;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,8 +28,7 @@ class TransactionController extends Controller
 
     public const MEMBERS_SPORT_FILTER = '__members__';
 
-    /** Season months Aug → Jul. */
-    private const SEASON_MONTHS = [8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6, 7];
+    public function __construct(private AthleteSeasonLedger $seasonLedger) {}
 
     public function index(Request $request): Response
     {
@@ -37,13 +37,12 @@ class TransactionController extends Controller
         $sport = trim((string) $request->query('sport', ''));
         $athleteId = (string) $request->query('athlete_id', '');
         $memberId = (string) $request->query('member_id', '');
-        $seasonStart = (int) $request->query(
-            'season_start',
-            $this->seasonStartFromPeriod((int) now()->month, (int) now()->year),
+        $seasonStart = $this->seasonLedger->resolveSeasonStart(
+            $request->query('season_start', $this->seasonLedger->currentSeasonStart()),
         );
 
         $showingMembers = $sport === self::MEMBERS_SPORT_FILTER;
-        $seasonPeriods = $this->seasonPeriods($seasonStart);
+        $seasonPeriods = $this->seasonLedger->seasonPeriods($seasonStart);
 
         $sports = $this->clubQuery(Athlete::class, $request)
             ->where('status', '!=', 'inactive')
@@ -340,7 +339,7 @@ class TransactionController extends Controller
             'updated_at' => $createdAt,
         ];
 
-        $redirect = ['season_start' => $this->seasonStartFromPeriod($month, $year)];
+        $redirect = ['season_start' => $this->seasonLedger->seasonStartFromPeriod($month, $year)];
 
         if ($memberId) {
             $member = $this->clubQuery(ClubMember::class, $request)->findOrFail($memberId);
@@ -392,7 +391,7 @@ class TransactionController extends Controller
         $row->fill($data)->save();
 
         $redirect = [
-            'season_start' => $this->seasonStartFromPeriod((int) $row->month, (int) $row->year),
+            'season_start' => $this->seasonLedger->seasonStartFromPeriod((int) $row->month, (int) $row->year),
         ];
         if ($row->club_member_id) {
             $redirect['sport'] = self::MEMBERS_SPORT_FILTER;
@@ -410,7 +409,7 @@ class TransactionController extends Controller
     {
         $row = $this->clubQuery(AthleteTransaction::class, $request)->findOrFail($id);
         $redirect = [
-            'season_start' => $this->seasonStartFromPeriod((int) $row->month, (int) $row->year),
+            'season_start' => $this->seasonLedger->seasonStartFromPeriod((int) $row->month, (int) $row->year),
         ];
         if ($row->club_member_id) {
             $redirect['sport'] = self::MEMBERS_SPORT_FILTER;
@@ -423,25 +422,6 @@ class TransactionController extends Controller
         return redirect()
             ->route('admin.transactions.index', $redirect)
             ->with('success', 'Η συναλλαγή διαγράφηκε.');
-    }
-
-    private function seasonStartFromPeriod(int $month, int $year): int
-    {
-        return $month >= 8 ? $year : $year - 1;
-    }
-
-    /**
-     * @return list<array{month: int, year: int}>
-     */
-    private function seasonPeriods(int $seasonStart): array
-    {
-        return array_map(
-            fn (int $month) => [
-                'month' => $month,
-                'year' => $month >= 8 ? $seasonStart : $seasonStart + 1,
-            ],
-            self::SEASON_MONTHS,
-        );
     }
 
     /**
@@ -532,50 +512,6 @@ class TransactionController extends Controller
                 ->get(['attended_on', 'status']);
         }
 
-        return [$seasonTx, $balance, $this->buildMonthRows($seasonStart, $seasonTx, $attendance)];
-    }
-
-    /**
-     * @param  Collection<int, AthleteTransaction>  $seasonTx
-     * @param  Collection<int, Attendance>  $attendance
-     * @return list<array<string, mixed>>
-     */
-    private function buildMonthRows(int $seasonStart, Collection $seasonTx, Collection $attendance): array
-    {
-        $monthLabels = [
-            1 => 'Ιανουάριος', 2 => 'Φεβρουάριος', 3 => 'Μάρτιος', 4 => 'Απρίλιος',
-            5 => 'Μάιος', 6 => 'Ιούνιος', 7 => 'Ιούλιος', 8 => 'Αύγουστος',
-            9 => 'Σεπτέμβριος', 10 => 'Οκτώβριος', 11 => 'Νοέμβριος', 12 => 'Δεκέμβριος',
-        ];
-
-        $rows = [];
-        foreach (self::SEASON_MONTHS as $month) {
-            $year = $month >= 8 ? $seasonStart : $seasonStart + 1;
-            $monthTx = $seasonTx->filter(
-                fn (AthleteTransaction $tx) => (int) $tx->month === $month && (int) $tx->year === $year
-            );
-            $charge = (float) $monthTx->where('type', 'charge')->sum('amount');
-            $payment = (float) $monthTx->where('type', 'payment')->sum('amount');
-            $prefix = sprintf('%d-%02d', $year, $month);
-            $monthAttendance = $attendance->filter(
-                fn (Attendance $row) => optional($row->attended_on)?->format('Y-m') === $prefix
-            );
-            $present = $monthAttendance->filter(fn (Attendance $row) => in_array($row->status, ['present', 'late'], true))->count();
-            $absent = $monthAttendance->filter(fn (Attendance $row) => in_array($row->status, ['absent', 'excused'], true))->count();
-
-            $rows[] = [
-                'month' => $month,
-                'year' => $year,
-                'label' => ($monthLabels[$month] ?? $month).' '.$year,
-                'charge' => round($charge, 2),
-                'payment' => round($payment, 2),
-                'balance' => round($charge - $payment, 2),
-                'trainings' => $monthAttendance->count(),
-                'present' => $present,
-                'absent' => $absent,
-            ];
-        }
-
-        return $rows;
+        return [$seasonTx, $balance, $this->seasonLedger->buildMonthRows($seasonStart, $seasonTx, $attendance)];
     }
 }

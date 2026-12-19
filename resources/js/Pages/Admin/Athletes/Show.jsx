@@ -204,7 +204,7 @@ export default function Show({
     associationOptions = [],
     sizeOptions = [],
     clothingPackages = [],
-    transactions,
+    feeSeason = null,
     attendances,
     attendanceTotals,
     progressReports,
@@ -340,6 +340,22 @@ export default function Show({
     });
 
     const owed = Number(balance.charges || 0) - Number(balance.payments || 0);
+    const feeRows = feeSeason?.rows || [];
+    const feeTotals = feeSeason?.totals || {
+        charge: 0,
+        payment: 0,
+        balance: 0,
+        present: 0,
+        absent: 0,
+    };
+
+    const openFeeSeason = (seasonStart) => {
+        router.get(
+            route('admin.athletes.show', athlete.id),
+            { tab: 'fees', season_start: seasonStart },
+            { preserveScroll: true },
+        );
+    };
 
     const save = (e) => {
         e.preventDefault();
@@ -1348,29 +1364,88 @@ export default function Show({
                             </div>
                         </Card>
                         <Card title="Οφειλές σεζόν">
-                            <p className="mb-2 text-sm text-ts-muted">
-                                Χρεώσεις {euro(balance.charges)} € · Πληρωμές{' '}
-                                {euro(balance.payments)} € · Υπόλοιπο {euro(owed)} €
-                            </p>
-                            <ul className="space-y-1 text-sm">
-                                {transactions.map((t) => (
-                                    <li
-                                        key={t.id}
-                                        className="flex justify-between border-b border-ts-border py-1"
-                                    >
-                                        <span>
-                                            {t.type} {t.month}/{t.year}{' '}
-                                            <span className="text-ts-muted">{t.comments}</span>
-                                        </span>
-                                        <span>
-                                            {euro(t.amount)} €
-                                        </span>
-                                    </li>
-                                ))}
-                                {!transactions.length && (
-                                    <li className="text-ts-muted">Δεν υπάρχουν κινήσεις ακόμα.</li>
-                                )}
-                            </ul>
+                            <div className="mb-3 flex items-center justify-center gap-3">
+                                <button
+                                    type="button"
+                                    className="rounded-md border border-ts-border px-2 py-1 text-sm text-ts-fg hover:bg-ts-hover"
+                                    onClick={() =>
+                                        openFeeSeason((feeSeason?.season_start || new Date().getFullYear()) - 1)
+                                    }
+                                    aria-label="Προηγούμενη σεζόν"
+                                >
+                                    ‹
+                                </button>
+                                <span className="text-sm font-semibold text-ts-fg">
+                                    Σεζόν {feeSeason?.season_label || '—'}
+                                </span>
+                                <button
+                                    type="button"
+                                    className="rounded-md border border-ts-border px-2 py-1 text-sm text-ts-fg hover:bg-ts-hover"
+                                    onClick={() =>
+                                        openFeeSeason((feeSeason?.season_start || new Date().getFullYear()) + 1)
+                                    }
+                                    aria-label="Επόμενη σεζόν"
+                                >
+                                    ›
+                                </button>
+                            </div>
+                            <div className="overflow-x-auto rounded-md border border-ts-border">
+                                <table className="min-w-full text-left text-sm">
+                                    <thead className="bg-ts-surface-2 text-xs uppercase tracking-wide text-ts-muted">
+                                        <tr>
+                                            <th className="px-3 py-2 font-medium">Μήνας</th>
+                                            <th className="px-3 py-2 text-right font-medium">Χρέωση</th>
+                                            <th className="px-3 py-2 text-right font-medium">Πληρωμή</th>
+                                            <th className="bg-amber-50 px-3 py-2 text-right font-medium">Υπόλοιπο</th>
+                                            <th className="px-3 py-2 text-right font-medium">Παρ</th>
+                                            <th className="px-3 py-2 text-right font-medium">Απ</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {feeRows.map((row) => (
+                                            <tr
+                                                key={`${row.year}-${row.month}`}
+                                                className="border-t border-ts-border text-ts-fg"
+                                            >
+                                                <td className="px-3 py-1.5">{row.label}</td>
+                                                <td className="px-3 py-1.5 text-right tabular-nums">
+                                                    {euro(row.charge)}
+                                                </td>
+                                                <td className="px-3 py-1.5 text-right tabular-nums">
+                                                    {euro(row.payment)}
+                                                </td>
+                                                <td className="bg-amber-50 px-3 py-1.5 text-right tabular-nums">
+                                                    {euro(row.balance)}
+                                                </td>
+                                                <td className="px-3 py-1.5 text-right tabular-nums">
+                                                    {row.present}
+                                                </td>
+                                                <td className="px-3 py-1.5 text-right tabular-nums">
+                                                    {row.absent}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                        <tr className="border-t border-ts-border bg-ts-surface-2 font-semibold text-ts-fg">
+                                            <td className="px-3 py-2">Σύνολο</td>
+                                            <td className="px-3 py-2 text-right tabular-nums">
+                                                {euro(feeTotals.charge)}
+                                            </td>
+                                            <td className="px-3 py-2 text-right tabular-nums">
+                                                {euro(feeTotals.payment)}
+                                            </td>
+                                            <td className="bg-amber-100 px-3 py-2 text-right tabular-nums">
+                                                {euro(feeTotals.balance)}
+                                            </td>
+                                            <td className="px-3 py-2 text-right tabular-nums">
+                                                {feeTotals.present}
+                                            </td>
+                                            <td className="px-3 py-2 text-right tabular-nums">
+                                                {feeTotals.absent}
+                                            </td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
                         </Card>
                     </>
                 )}

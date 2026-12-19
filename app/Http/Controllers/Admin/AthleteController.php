@@ -24,6 +24,7 @@ use App\Models\Sport;
 use App\Models\Training;
 use App\Services\Athletes\AthleteCsvService;
 use App\Services\Audit\ClubActivityLogger;
+use App\Services\Fees\AthleteSeasonLedger;
 use App\Services\Gdpr\AmkaService;
 use App\Support\ClothingPackageIds;
 use App\Support\CoachClassScope;
@@ -548,20 +549,17 @@ class AthleteController extends Controller
             ->with('success', 'Ο αθλητής δημιουργήθηκε.');
     }
 
-    public function show(Request $request, string $id, AmkaService $amka): Response
+    public function show(Request $request, string $id, AmkaService $amka, AthleteSeasonLedger $seasonLedger): Response
     {
         $athlete = $this->clubQuery(Athlete::class, $request)
             ->with(['classes:id,name'])
             ->findOrFail($id);
 
         $canAmka = $this->canAccessAmka($request);
-
-        $transactions = AthleteTransaction::query()->withoutGlobalScopes()
-            ->where('club_id', $athlete->club_id)
-            ->where('athlete_id', $athlete->id)
-            ->latest()
-            ->limit(40)
-            ->get(['id', 'type', 'amount', 'month', 'year', 'payment_method', 'comments', 'created_at']);
+        $seasonStart = $seasonLedger->resolveSeasonStart(
+            $request->query('season_start', $seasonLedger->currentSeasonStart()),
+        );
+        $feeSeason = $seasonLedger->forAthlete($athlete->club_id, $athlete->id, $seasonStart);
 
         $attendances = Attendance::query()->withoutGlobalScopes()
             ->where('club_id', $athlete->club_id)
@@ -651,7 +649,7 @@ class AthleteController extends Controller
             'associationOptions' => $associations,
             'sizeOptions' => $sizes,
             'clothingPackages' => $clothingPackages,
-            'transactions' => $transactions,
+            'feeSeason' => $feeSeason,
             'attendances' => $attendances,
             'attendanceTotals' => $attendanceTotals,
             'progressReports' => $progress,
