@@ -39,7 +39,7 @@ class ActivityClientController extends Controller
         app(ClubActivityLogger::class)->record(
             $clubId,
             'ui.view',
-            'Άνοιξε ενότητα οθόνης',
+            'Άνοιξε την ενότητα '.$label,
             'Άνοιξε την ενότητα '.$label.' στη σελίδα '.$page.'.',
             null,
             null,

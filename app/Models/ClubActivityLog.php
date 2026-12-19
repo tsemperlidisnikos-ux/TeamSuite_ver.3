@@ -82,6 +82,18 @@ class ClubActivityLog extends Model
             ? $meta['kind']
             : app(ClubActivityNarrator::class)->kindForAction((string) $this->action);
 
+        $summary = (string) $this->summary;
+        $description = trim((string) $this->description);
+        if (
+            $description !== ''
+            && (
+                in_array($summary, ['Άνοιξε σελίδα', 'Έκανε εξαγωγή', 'Άνοιξε ενότητα οθόνης'], true)
+                || str_starts_with($summary, 'Εκτέλεσε ενέργεια')
+            )
+        ) {
+            $summary = rtrim($description, '.');
+        }
+
         return [
             'id' => $this->id,
             'occurred_at' => optional($this->occurred_at)->toIso8601String(),
@@ -90,7 +102,7 @@ class ClubActivityLog extends Model
             'user_name' => $this->user?->name ?? 'Σύστημα',
             'user_email' => $this->user?->email,
             'action' => $this->action,
-            'summary' => $this->summary,
+            'summary' => $summary,
             'description' => $this->description,
             'ip_address' => $this->ip_address,
             'impersonator_name' => $meta['impersonator_name'] ?? null,

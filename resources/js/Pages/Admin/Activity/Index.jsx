@@ -1,4 +1,5 @@
 import ActivityLogFeed from '@/Components/ActivityLogFeed';
+import ActivityLogPager from '@/Components/ActivityLogPager';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { Head, Link, router } from '@inertiajs/react';
 import { useState } from 'react';
@@ -12,6 +13,7 @@ export default function Index({
     users = [],
     actions = [],
     filters = {},
+    pagination = {},
 }) {
     const [userId, setUserId] = useState(filters.user_id || '');
     const [action, setAction] = useState(filters.action || '');
@@ -164,6 +166,7 @@ export default function Index({
             </form>
 
             <ActivityLogFeed groups={groups} />
+            <ActivityLogPager pagination={pagination} onPage={(page) => apply({ page })} />
         </AdminLayout>
     );
 }

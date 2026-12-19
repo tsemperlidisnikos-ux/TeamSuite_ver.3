@@ -122,7 +122,7 @@ class RecordClubActivityTrail
         $catalog = app(ClubActivityPageCatalog::class);
         $definition = self::READS[$routeName] ?? [
             'action' => Str::limit($routeName, 64, ''),
-            'summary' => $catalog->isExport($routeName) ? 'Έκανε εξαγωγή' : 'Άνοιξε σελίδα',
+            'summary' => rtrim($catalog->viewDescription($routeName, $request->query()), '.'),
             'kind' => $catalog->isExport($routeName) ? 'export' : 'read',
         ];
         $subjectId = $this->subjectId($request);
@@ -142,9 +142,7 @@ class RecordClubActivityTrail
 
         $description = isset(self::READS[$routeName])
             ? $this->readDescription($request, $routeName, trim((string) $request->query('tab', $tab)))
-            : ($definition['kind'] === 'export'
-                ? 'Ολοκλήρωσε εξαγωγή από '.$catalog->pageLabel($routeName).'.'
-                : 'Άνοιξε '.$catalog->pageLabel($routeName).$this->filterSuffix($request).'.');
+            : $catalog->viewDescription($routeName, $request->query());
 
         if ($routeName === 'admin.athlete-documents.index') {
             $description = $this->readDescription($request, $routeName, $tab);
@@ -153,7 +151,7 @@ class RecordClubActivityTrail
         app(ClubActivityLogger::class)->record(
             $clubId,
             $definition['action'],
-            $definition['summary'],
+            rtrim($description, '.'),
             $description,
             match ($routeName) {
                 'admin.athletes.show' => 'athlete',

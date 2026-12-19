@@ -1,5 +1,6 @@
 import LoginHistoryPanel from '@/Components/Platform/LoginHistoryPanel';
 import PlatformLayout from '@/Layouts/PlatformLayout';
+import { recordActivityView } from '@/lib/recordActivityView';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
@@ -342,6 +343,8 @@ export default function Dashboard({
         const firstCat = NAV[next].categories[0];
         setCategoryId(firstCat.id);
         setItemId(firstCat.items[0].id);
+        const current = TABS.find((item) => item.id === next);
+        recordActivityView('πλατφόρμα', current?.label || next);
     };
 
     const save = (patch = {}) => {
@@ -410,6 +413,7 @@ export default function Dashboard({
                                     onClick={() => {
                                         setCategoryId(cat.id);
                                         setItemId(cat.items[0].id);
+                                        recordActivityView('πλατφόρμα', cat.label);
                                     }}
                                     className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm ${
                                         selected
@@ -445,7 +449,10 @@ export default function Dashboard({
                                 <button
                                     key={item.id}
                                     type="button"
-                                    onClick={() => setItemId(item.id)}
+                                    onClick={() => {
+                                        setItemId(item.id);
+                                        recordActivityView('πλατφόρμα', item.label);
+                                    }}
                                     className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm ${
                                         selected
                                             ? 'bg-ts-accent-soft font-medium text-ts-accent'

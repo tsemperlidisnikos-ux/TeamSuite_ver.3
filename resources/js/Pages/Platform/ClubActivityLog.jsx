@@ -1,4 +1,5 @@
 import ActivityLogFeed from '@/Components/ActivityLogFeed';
+import ActivityLogPager from '@/Components/ActivityLogPager';
 import PlatformLayout from '@/Layouts/PlatformLayout';
 import { Head, router } from '@inertiajs/react';
 import { useState } from 'react';
@@ -13,6 +14,7 @@ export default function ClubActivityLog({
     actions = [],
     dailyFiles = [],
     filters = {},
+    pagination = {},
 }) {
     const [clubId, setClubId] = useState(filters.club_id || '');
     const [userId, setUserId] = useState(filters.user_id || '');
@@ -195,6 +197,7 @@ export default function ClubActivityLog({
             ) : null}
 
             <ActivityLogFeed groups={groups} />
+            <ActivityLogPager pagination={pagination} onPage={(page) => apply({ page })} />
         </PlatformLayout>
     );
 }

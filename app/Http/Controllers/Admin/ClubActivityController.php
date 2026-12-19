@@ -60,9 +60,10 @@ class ClubActivityController extends Controller
                 });
             })
             ->orderByDesc('occurred_at')
-            ->limit(500);
+            ->orderByDesc('id');
 
-        $rows = $query->get()->map(fn (ClubActivityLog $row) => $row->toFeedArray());
+        $paginator = $query->paginate(100);
+        $rows = collect($paginator->items())->map(fn (ClubActivityLog $row) => $row->toFeedArray());
 
         $actions = ClubActivityLog::query()
             ->where('club_id', $clubId)
@@ -82,6 +83,12 @@ class ClubActivityController extends Controller
                 'date' => $date,
                 'q' => $q,
                 'kind' => $kind,
+            ],
+            'pagination' => [
+                'page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'total' => $paginator->total(),
+                'per_page' => $paginator->perPage(),
             ],
         ]);
     }

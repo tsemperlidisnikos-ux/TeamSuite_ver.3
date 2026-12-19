@@ -1,4 +1,5 @@
 import AdminLayout from '@/Layouts/AdminLayout';
+import { recordActivityView } from '@/lib/recordActivityView';
 import { formatCurrency } from '@/lib/portalFormat';
 import { downloadSimpleXlsx } from '@/utils/downloadSimpleXlsx';
 import { Head, router, usePage } from '@inertiajs/react';
@@ -2244,7 +2245,10 @@ export default function Index({
                                         ? 'bg-ts-accent text-ts-accent-fg'
                                         : 'border border-ts-border hover:bg-ts-hover'
                                 }`}
-                                onClick={() => setLegalMode('gdpr')}
+                                onClick={() => {
+                                    setLegalMode('gdpr');
+                                    recordActivityView('εκτυπώσεις', 'Φόρμα GDPR');
+                                }}
                             >
                                 Φόρμα GDPR
                             </button>
@@ -2255,7 +2259,10 @@ export default function Index({
                                         ? 'bg-ts-accent text-ts-accent-fg'
                                         : 'border border-ts-border hover:bg-ts-hover'
                                 }`}
-                                onClick={() => setLegalMode('registration')}
+                                onClick={() => {
+                                    setLegalMode('registration');
+                                    recordActivityView('εκτυπώσεις', 'Φόρμα εγγραφής');
+                                }}
                             >
                                 Φόρμα εγγραφής
                             </button>
@@ -2449,6 +2456,7 @@ export default function Index({
                                 type="button"
                                 onClick={() => {
                                     setSelected(t.id);
+                                    recordActivityView('εκτυπώσεις', t.title);
                                     setShowResults(false);
                                     if (t.id === 'athletes-registry') {
                                         setDateTo((prev) => prev || todayIso());
