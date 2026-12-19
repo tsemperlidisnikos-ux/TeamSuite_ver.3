@@ -289,6 +289,11 @@ Route::middleware(['auth', 'verified', 'platform'])->prefix('platform')->name('p
     Route::post('/backup/run', [PlatformBackupController::class, 'runScheduled'])->name('backup.run');
     Route::post('/backup/google-drive', [PlatformBackupController::class, 'updateGoogleDrive'])->name('backup.google-drive');
     Route::get('/backup/google-drive/status', [PlatformBackupController::class, 'googleDriveStatus'])->name('backup.google-drive.status');
+    Route::get('/backup/google-drive/connect', [PlatformBackupController::class, 'connectGoogleDrive'])->name('backup.google-drive.connect');
+    Route::get('/backup/google-drive/callback', [PlatformBackupController::class, 'googleDriveCallback'])->name('backup.google-drive.callback');
+    Route::post('/backup/google-drive/disconnect', [PlatformBackupController::class, 'disconnectGoogleDrive'])->name('backup.google-drive.disconnect');
+    Route::post('/backup/google-drive/test', [PlatformBackupController::class, 'testGoogleDrive'])->name('backup.google-drive.test');
+    Route::post('/backup/google-drive/upload', [PlatformBackupController::class, 'uploadGoogleDrive'])->name('backup.google-drive.upload');
     Route::get('/backup/diagnostics', [PlatformBackupController::class, 'diagnostics'])->name('backup.diagnostics');
     Route::post('/settings', [PlatformSettingsController::class, 'update'])->name('settings.update');
     Route::post('/hosting', [PlatformHostingController::class, 'update'])

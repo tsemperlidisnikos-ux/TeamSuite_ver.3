@@ -80,16 +80,32 @@ class PlatformConfigService
     }
 
     /**
-     * @return array{enabled: bool, connected: bool, rootFolderId: string, excludeClubIds: list<string>, lastUploadAt: ?string}
+     * @return array{
+     *     enabled: bool,
+     *     connected: bool,
+     *     email: string,
+     *     rootFolderId: string,
+     *     rootFolderName: string,
+     *     excludeClubIds: list<string>,
+     *     lastUploadAt: ?string,
+     *     lastError: ?string,
+     *     lastClubs: list<string>,
+     *     refreshTokenEnc: string
+     * }
      */
     public function defaultGoogleDriveBackup(): array
     {
         return [
             'enabled' => false,
             'connected' => false,
+            'email' => '',
             'rootFolderId' => '',
+            'rootFolderName' => 'TeamSuite-Backups',
             'excludeClubIds' => [],
             'lastUploadAt' => null,
+            'lastError' => null,
+            'lastClubs' => [],
+            'refreshTokenEnc' => '',
         ];
     }
 
@@ -143,7 +159,18 @@ class PlatformConfigService
 
     /**
      * @param  array<string, mixed>|null  $stored
-     * @return array{enabled: bool, connected: bool, rootFolderId: string, excludeClubIds: list<string>, lastUploadAt: ?string}
+     * @return array{
+     *     enabled: bool,
+     *     connected: bool,
+     *     email: string,
+     *     rootFolderId: string,
+     *     rootFolderName: string,
+     *     excludeClubIds: list<string>,
+     *     lastUploadAt: ?string,
+     *     lastError: ?string,
+     *     lastClubs: list<string>,
+     *     refreshTokenEnc: string
+     * }
      */
     public function sanitizeGoogleDriveBackup(?array $stored): array
     {
@@ -152,24 +179,47 @@ class PlatformConfigService
             return $base;
         }
 
-        $exclude = [];
-        if (is_array($stored['excludeClubIds'] ?? null)) {
-            foreach ($stored['excludeClubIds'] as $id) {
-                if (is_string($id) && $id !== '') {
-                    $exclude[] = $id;
-                }
-            }
-        }
+        $exclude = $this->sanitizeDriveIdList($stored['excludeClubIds'] ?? null);
+        $lastClubs = $this->sanitizeDriveIdList($stored['lastClubs'] ?? null);
+        $refreshTokenEnc = is_string($stored['refreshTokenEnc'] ?? null) ? trim($stored['refreshTokenEnc']) : '';
+        $rootFolderName = is_string($stored['rootFolderName'] ?? null) ? trim($stored['rootFolderName']) : '';
+        $lastError = isset($stored['lastError']) && is_string($stored['lastError']) && trim($stored['lastError']) !== ''
+            ? $stored['lastError']
+            : null;
 
         return [
             'enabled' => (bool) ($stored['enabled'] ?? false),
-            'connected' => (bool) ($stored['connected'] ?? false),
+            'connected' => $refreshTokenEnc !== '',
+            'email' => is_string($stored['email'] ?? null) ? trim($stored['email']) : '',
             'rootFolderId' => is_string($stored['rootFolderId'] ?? null) ? trim($stored['rootFolderId']) : '',
-            'excludeClubIds' => array_values(array_unique($exclude)),
+            'rootFolderName' => $rootFolderName !== '' ? $rootFolderName : $base['rootFolderName'],
+            'excludeClubIds' => $exclude,
             'lastUploadAt' => isset($stored['lastUploadAt']) && is_string($stored['lastUploadAt'])
                 ? $stored['lastUploadAt']
                 : null,
+            'lastError' => $lastError,
+            'lastClubs' => $lastClubs,
+            'refreshTokenEnc' => $refreshTokenEnc,
         ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function sanitizeDriveIdList(mixed $values): array
+    {
+        if (! is_array($values)) {
+            return [];
+        }
+
+        $ids = [];
+        foreach ($values as $id) {
+            if (is_string($id) && $id !== '') {
+                $ids[] = $id;
+            }
+        }
+
+        return array_values(array_unique($ids));
     }
 
     /**
@@ -330,9 +380,11 @@ class PlatformConfigService
         }
 
         if (array_key_exists('googleDriveBackup', $patch)) {
+            $drivePatch = is_array($patch['googleDriveBackup']) ? $patch['googleDriveBackup'] : [];
+            unset($drivePatch['connected']);
             $mergedDrive = array_replace(
                 is_array($current['googleDriveBackup'] ?? null) ? $current['googleDriveBackup'] : [],
-                is_array($patch['googleDriveBackup']) ? $patch['googleDriveBackup'] : [],
+                $drivePatch,
             );
             $next['googleDriveBackup'] = $this->sanitizeGoogleDriveBackup($mergedDrive);
         }

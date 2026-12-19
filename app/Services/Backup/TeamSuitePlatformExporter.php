@@ -88,8 +88,21 @@ class TeamSuitePlatformExporter
             'users' => array_values($usersByKey),
             'appData' => $firstAppData,
             'appDataByClub' => $appDataByClub,
-            'platformConfig' => $this->platformConfig->get(),
+            'platformConfig' => $this->platformConfigForExport(),
         ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function platformConfigForExport(): array
+    {
+        $config = $this->platformConfig->get();
+        if (isset($config['googleDriveBackup']) && is_array($config['googleDriveBackup'])) {
+            unset($config['googleDriveBackup']['refreshTokenEnc']);
+        }
+
+        return $config;
     }
 
     /**

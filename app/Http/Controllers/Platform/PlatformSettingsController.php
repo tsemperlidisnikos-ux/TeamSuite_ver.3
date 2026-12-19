@@ -44,6 +44,14 @@ class PlatformSettingsController extends Controller
             'googleDriveBackup' => ['sometimes', 'array'],
         ]);
 
+        if (isset($data['googleDriveBackup']) && is_array($data['googleDriveBackup'])) {
+            unset(
+                $data['googleDriveBackup']['refreshTokenEnc'],
+                $data['googleDriveBackup']['connected'],
+                $data['googleDriveBackup']['email'],
+            );
+        }
+
         $config->update($data);
 
         return back()->with('success', 'Οι ρυθμίσεις πλατφόρμας αποθηκεύτηκαν.');

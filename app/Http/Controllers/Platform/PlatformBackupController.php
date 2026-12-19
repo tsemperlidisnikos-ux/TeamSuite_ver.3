@@ -8,11 +8,13 @@ use App\Models\Athlete;
 use App\Models\Club;
 use App\Models\ClubBackup;
 use App\Models\User;
+use App\Services\Backup\GoogleDriveBackupService;
 use App\Services\Backup\TeamSuitePlatformExporter;
 use App\Services\Platform\PlatformConfigService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class PlatformBackupController extends Controller
@@ -52,21 +54,99 @@ class PlatformBackupController extends Controller
         return back()->with('success', 'Το πρόγραμμα backup αποθηκεύτηκε.');
     }
 
-    public function updateGoogleDrive(Request $request, PlatformConfigService $config): RedirectResponse
+    public function updateGoogleDrive(Request $request, GoogleDriveBackupService $drive): RedirectResponse
     {
         abort_unless($request->user()?->is_platform_admin, 403);
 
         $data = $request->validate([
             'enabled' => ['sometimes', 'boolean'],
-            'connected' => ['sometimes', 'boolean'],
             'rootFolderId' => ['sometimes', 'nullable', 'string', 'max:255'],
             'excludeClubIds' => ['sometimes', 'array'],
             'excludeClubIds.*' => ['string'],
         ]);
 
-        $config->update(['googleDriveBackup' => $data]);
+        $drive->updateSettings($data);
 
-        return back()->with('success', 'Οι ρυθμίσεις Google Drive αποθηκεύτηκαν.');
+        return $this->redirectToDrivePanel()->with('success', 'Οι ρυθμίσεις Google Drive αποθηκεύτηκαν.');
+    }
+
+    public function connectGoogleDrive(Request $request, GoogleDriveBackupService $drive): RedirectResponse
+    {
+        abort_unless($request->user()?->is_platform_admin, 403);
+
+        try {
+            return redirect()->away($drive->authorizationUrl($request->user()));
+        } catch (RuntimeException $e) {
+            return $this->redirectToDrivePanel()->with('error', $e->getMessage());
+        }
+    }
+
+    public function googleDriveCallback(Request $request, GoogleDriveBackupService $drive): RedirectResponse
+    {
+        abort_unless($request->user()?->is_platform_admin, 403);
+
+        if ($request->filled('error')) {
+            return $this->redirectToDrivePanel()->with('error', 'Η σύνδεση Google Drive ακυρώθηκε.');
+        }
+
+        $data = $request->validate([
+            'code' => ['required', 'string'],
+            'state' => ['required', 'string'],
+        ]);
+
+        try {
+            $drive->completeOAuth($data['code'], $data['state'], $request->user());
+        } catch (RuntimeException $e) {
+            return $this->redirectToDrivePanel()->with('error', $e->getMessage());
+        }
+
+        return $this->redirectToDrivePanel()->with('success', 'Το Google Drive συνδέθηκε.');
+    }
+
+    public function disconnectGoogleDrive(Request $request, GoogleDriveBackupService $drive): RedirectResponse
+    {
+        abort_unless($request->user()?->is_platform_admin, 403);
+
+        $drive->disconnect();
+
+        return $this->redirectToDrivePanel()->with('success', 'Το Google Drive αποσυνδέθηκε.');
+    }
+
+    public function testGoogleDrive(Request $request, GoogleDriveBackupService $drive): RedirectResponse
+    {
+        abort_unless($request->user()?->is_platform_admin, 403);
+
+        try {
+            $drive->writeTestFile();
+            $result = $drive->uploadLatestLocalBackups(ignoreEnabled: true);
+        } catch (RuntimeException $e) {
+            return $this->redirectToDrivePanel()->with('error', $e->getMessage());
+        }
+
+        if ($result['error']) {
+            return $this->redirectToDrivePanel()->with('error', $result['error']);
+        }
+
+        return $this->redirectToDrivePanel()->with('success', 'Το δοκιμαστικό αρχείο γράφτηκε στο Google Drive.');
+    }
+
+    public function uploadGoogleDrive(Request $request, GoogleDriveBackupService $drive): RedirectResponse
+    {
+        abort_unless($request->user()?->is_platform_admin, 403);
+
+        if (! $drive->publicStatus()['connected']) {
+            return $this->redirectToDrivePanel()->with('error', 'Δεν υπάρχει συνδεδεμένο Google Drive.');
+        }
+
+        $result = $drive->uploadLatestLocalBackups(ignoreEnabled: true);
+        if ($result['error']) {
+            return $this->redirectToDrivePanel()->with('error', $result['error']);
+        }
+
+        return $this->redirectToDrivePanel()->with(
+            'success',
+            'Ανέβηκαν '.count($result['uploaded']).' αντίγραφα συλλόγων στο Google Drive.',
+        );
     }
 
     public function runScheduled(Request $request, PlatformConfigService $config): RedirectResponse
@@ -114,18 +194,15 @@ class PlatformBackupController extends Controller
         ];
     }
 
-    public function googleDriveStatus(Request $request, PlatformConfigService $config): JsonResponse
+    public function googleDriveStatus(Request $request, GoogleDriveBackupService $drive): JsonResponse
     {
         abort_unless($request->user()?->is_platform_admin, 403);
 
-        $drive = $config->get()['googleDriveBackup'] ?? $config->defaultGoogleDriveBackup();
-        $oauthConfigured = filled(config('services.google_drive.client_id'))
-            && filled(config('services.google_drive.client_secret'));
+        return response()->json($drive->publicStatus());
+    }
 
-        return response()->json([
-            ...$drive,
-            'oauthConfigured' => $oauthConfigured,
-            'redirectUri' => url('/platform/backup/google-drive/callback'),
-        ]);
+    private function redirectToDrivePanel(): RedirectResponse
+    {
+        return redirect()->to(route('platform.dashboard').'?tab=backup&item=gdrive');
     }
 }

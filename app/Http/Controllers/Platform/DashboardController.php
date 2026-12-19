@@ -7,6 +7,7 @@ use App\Models\Athlete;
 use App\Models\Club;
 use App\Models\LicensePackage;
 use App\Models\PlatformWaitlist;
+use App\Services\Backup\GoogleDriveBackupService;
 use App\Services\Hosting\HostingCostService;
 use App\Services\Platform\PlatformConfigService;
 use App\Support\Navigation;
@@ -16,8 +17,12 @@ use Inertia\Response;
 
 class DashboardController extends Controller
 {
-    public function __invoke(Request $request, PlatformConfigService $config, HostingCostService $hosting): Response
-    {
+    public function __invoke(
+        Request $request,
+        PlatformConfigService $config,
+        HostingCostService $hosting,
+        GoogleDriveBackupService $drive,
+    ): Response {
         abort_unless($request->user()?->is_platform_admin, 403);
 
         $clubs = Club::query()
@@ -46,12 +51,11 @@ class DashboardController extends Controller
             'activePreview' => $activePreview
                 ? ['id' => $activePreview['id'], 'name' => $activePreview['name']]
                 : null,
-            'platformConfig' => $this->configForInertia($config->get()),
+            'platformConfig' => $this->configForInertia($config->get(), $drive),
             'hostingCost' => $hosting->snapshot(),
             'loginHistory' => LoginActivityController::mappedRows(),
             'diagnosticCounts' => $backupController->diagnosticCounts(),
-            'googleDriveOauthConfigured' => filled(config('services.google_drive.client_id'))
-                && filled(config('services.google_drive.client_secret')),
+            'googleDriveOauthConfigured' => $drive->oauthConfigured(),
             'catalogs' => [
                 'academyModules' => Navigation::academyModules(),
                 'financeTabs' => $config->financeTabsCatalog(),
@@ -65,12 +69,14 @@ class DashboardController extends Controller
      * @param  array<string, mixed>  $config
      * @return array<string, mixed>
      */
-    private function configForInertia(array $config): array
+    private function configForInertia(array $config, GoogleDriveBackupService $drive): array
     {
         if (isset($config['hostingBilling']) && is_array($config['hostingBilling'])) {
             $token = (string) ($config['hostingBilling']['hetzner_api_token'] ?? '');
             $config['hostingBilling']['hetzner_api_token'] = $token !== '' ? '********' : '';
         }
+
+        $config['googleDriveBackup'] = $drive->publicStatus();
 
         return $config;
     }

@@ -237,7 +237,6 @@ export default function Dashboard({
     });
     const driveForm = useForm({
         enabled: !!platformConfig?.googleDriveBackup?.enabled,
-        connected: !!platformConfig?.googleDriveBackup?.connected,
         rootFolderId: platformConfig?.googleDriveBackup?.rootFolderId || '',
         excludeClubIds: platformConfig?.googleDriveBackup?.excludeClubIds || [],
     });
@@ -269,7 +268,6 @@ export default function Dashboard({
         });
         driveForm.setData({
             enabled: !!platformConfig?.googleDriveBackup?.enabled,
-            connected: !!platformConfig?.googleDriveBackup?.connected,
             rootFolderId: platformConfig?.googleDriveBackup?.rootFolderId || '',
             excludeClubIds: platformConfig?.googleDriveBackup?.excludeClubIds || [],
         });
@@ -303,6 +301,14 @@ export default function Dashboard({
             preserveScroll: true,
             onFinish: () => driveForm.transform((data) => data),
         });
+    };
+
+    const toggleDriveClub = (clubId) => {
+        const current = driveForm.data.excludeClubIds || [];
+        driveForm.setData(
+            'excludeClubIds',
+            current.includes(clubId) ? current.filter((id) => id !== clubId) : [...current, clubId],
+        );
     };
 
     const refreshDiagnostics = async () => {
@@ -1114,19 +1120,101 @@ export default function Dashboard({
                         {activeItem?.id === 'gdrive' && (
                             <Panel>
                                 <p className="mb-3 text-sm text-ts-muted">
-                                    Ρυθμίσεις στόχου Google Drive για νυχτερινά αντίγραφα συλλόγων.
-                                    Η πλήρης OAuth σύνδεση ενεργοποιείται όταν οριστούν{' '}
-                                    <code className="text-ts-fg-soft">GOOGLE_DRIVE_CLIENT_ID</code> /{' '}
-                                    <code className="text-ts-fg-soft">GOOGLE_DRIVE_CLIENT_SECRET</code>.
+                                    Νυχτερινά αντίγραφα συλλόγων ανεβαίνουν στο Google Drive στις
+                                    02:00, ακόμα κι αν ο browser είναι κλειστός. Πρώτα γράφεται
+                                    τοπικό JSON στον διακομιστή και μετά γίνεται η αποστολή.
                                 </p>
                                 {!googleDriveOauthConfigured ? (
                                     <p className="mb-3 text-sm text-amber-800">
-                                        Δεν έχουν οριστεί τα Google OAuth secrets στο περιβάλλον. Μπορείτε
-                                        να αποθηκεύσετε φάκελο και προτιμήσεις· η σύνδεση δεν μπορεί να
-                                        ξεκινήσει ακόμα.
+                                        Δεν έχουν οριστεί τα Google OAuth secrets στο περιβάλλον.
+                                        Ορίστε{' '}
+                                        <code className="text-ts-fg-soft">GOOGLE_DRIVE_CLIENT_ID</code>{' '}
+                                        και{' '}
+                                        <code className="text-ts-fg-soft">
+                                            GOOGLE_DRIVE_CLIENT_SECRET
+                                        </code>{' '}
+                                        και ξαναφορτώστε τη σελίδα.
                                     </p>
                                 ) : null}
                                 <div className="space-y-3">
+                                    <p className="text-sm text-ts-fg-soft">
+                                        Κατάσταση:{' '}
+                                        {platformConfig?.googleDriveBackup?.connected
+                                            ? `Συνδεδεμένο${
+                                                  platformConfig.googleDriveBackup.email
+                                                      ? ` (${platformConfig.googleDriveBackup.email})`
+                                                      : ''
+                                              }`
+                                            : 'Μη συνδεδεμένο'}
+                                    </p>
+                                    {platformConfig?.googleDriveBackup?.redirectUri ? (
+                                        <p className="text-xs text-ts-muted">
+                                            Redirect URI για το Google Cloud:{' '}
+                                            <code className="text-ts-fg-soft">
+                                                {platformConfig.googleDriveBackup.redirectUri}
+                                            </code>
+                                        </p>
+                                    ) : null}
+                                    <div className="flex flex-wrap gap-2">
+                                        {googleDriveOauthConfigured &&
+                                        !platformConfig?.googleDriveBackup?.connected ? (
+                                            <a
+                                                href={route('platform.backup.google-drive.connect')}
+                                                className={`inline-flex items-center ${btn}`}
+                                            >
+                                                Σύνδεση με Google
+                                            </a>
+                                        ) : null}
+                                        {platformConfig?.googleDriveBackup?.connected ? (
+                                            <>
+                                                <button
+                                                    type="button"
+                                                    className={btn}
+                                                    onClick={() =>
+                                                        router.post(
+                                                            route(
+                                                                'platform.backup.google-drive.test',
+                                                            ),
+                                                            {},
+                                                            { preserveScroll: true },
+                                                        )
+                                                    }
+                                                >
+                                                    Δοκιμή σύνδεσης
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className={btn}
+                                                    onClick={() =>
+                                                        router.post(
+                                                            route(
+                                                                'platform.backup.google-drive.upload',
+                                                            ),
+                                                            {},
+                                                            { preserveScroll: true },
+                                                        )
+                                                    }
+                                                >
+                                                    Αποστολή τώρα
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className="rounded-lg border border-ts-border px-4 py-2 text-sm text-ts-fg-soft hover:bg-ts-surface-2"
+                                                    onClick={() =>
+                                                        router.post(
+                                                            route(
+                                                                'platform.backup.google-drive.disconnect',
+                                                            ),
+                                                            {},
+                                                            { preserveScroll: true },
+                                                        )
+                                                    }
+                                                >
+                                                    Αποσύνδεση
+                                                </button>
+                                            </>
+                                        ) : null}
+                                    </div>
                                     <label className="flex items-center gap-2 text-sm text-ts-fg-soft">
                                         <input
                                             type="checkbox"
@@ -1136,16 +1224,6 @@ export default function Dashboard({
                                             }
                                         />
                                         Ενεργό ανέβασμα στο Drive
-                                    </label>
-                                    <label className="flex items-center gap-2 text-sm text-ts-fg-soft">
-                                        <input
-                                            type="checkbox"
-                                            checked={!!driveForm.data.connected}
-                                            onChange={(e) =>
-                                                driveForm.setData('connected', e.target.checked)
-                                            }
-                                        />
-                                        Σημείωση σύνδεσης (χειροκίνητη / stub μέχρι OAuth)
                                     </label>
                                     <label className="block text-sm text-ts-fg-soft">
                                         Root folder ID
@@ -1158,6 +1236,42 @@ export default function Dashboard({
                                             placeholder="TeamSuite-Backups folder id"
                                         />
                                     </label>
+                                    {platformConfig?.googleDriveBackup?.rootFolderUrl ? (
+                                        <a
+                                            href={platformConfig.googleDriveBackup.rootFolderUrl}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="text-sm text-ts-accent hover:underline"
+                                        >
+                                            Άνοιγμα φακέλου{' '}
+                                            {platformConfig.googleDriveBackup.rootFolderName ||
+                                                'TeamSuite-Backups'}
+                                        </a>
+                                    ) : null}
+                                    {clubs?.length ? (
+                                        <div>
+                                            <p className="mb-2 text-sm text-ts-fg-soft">
+                                                Εξαίρεση συλλόγων από το Drive
+                                            </p>
+                                            <div className="space-y-1">
+                                                {clubs.map((club) => (
+                                                    <label
+                                                        key={club.id}
+                                                        className="flex items-center gap-2 text-sm text-ts-fg-soft"
+                                                    >
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={(
+                                                                driveForm.data.excludeClubIds || []
+                                                            ).includes(club.id)}
+                                                            onChange={() => toggleDriveClub(club.id)}
+                                                        />
+                                                        {club.name}
+                                                    </label>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    ) : null}
                                     <div className="flex flex-wrap gap-2">
                                         <button
                                             type="button"
@@ -1172,6 +1286,12 @@ export default function Dashboard({
                                         <p className="text-xs text-ts-muted">
                                             Τελευταία αποστολή:{' '}
                                             {platformConfig.googleDriveBackup.lastUploadAt}
+                                        </p>
+                                    ) : null}
+                                    {platformConfig?.googleDriveBackup?.lastError ? (
+                                        <p className="text-xs text-red-700">
+                                            Τελευταίο σφάλμα:{' '}
+                                            {platformConfig.googleDriveBackup.lastError}
                                         </p>
                                     ) : null}
                                 </div>

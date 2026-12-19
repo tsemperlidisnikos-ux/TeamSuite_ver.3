@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Club;
 use App\Models\ClubBackup;
+use App\Services\Backup\GoogleDriveBackupService;
 use App\Services\Backup\TeamSuiteClubExporter;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -15,18 +16,19 @@ class ClubBackupJob implements ShouldQueue
 {
     use Queueable;
 
-    public int $timeout = 600;
+    public int $timeout = 1200;
 
-    public function handle(TeamSuiteClubExporter $exporter): void
+    public function handle(TeamSuiteClubExporter $exporter, GoogleDriveBackupService $drive): void
     {
-        Club::query()->where('is_active', true)->each(function (Club $club) use ($exporter) {
+        $uploaded = [];
+        $driveError = null;
+
+        Club::query()->where('is_active', true)->each(function (Club $club) use ($exporter, $drive, &$uploaded, &$driveError) {
             try {
                 $payload = $exporter->export($club);
+                $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
                 $filename = 'backups/'.$club->slug.'/'.now()->format('Y-m-d_H-i').'.json';
-                Storage::disk('local')->put(
-                    $filename,
-                    json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT)
-                );
+                Storage::disk('local')->put($filename, $json);
 
                 ClubBackup::query()->create([
                     'id' => (string) Str::uuid(),
@@ -44,6 +46,20 @@ class ClubBackupJob implements ShouldQueue
                         'transactions' => count($payload['appData']['transactions'] ?? []),
                     ],
                 ]);
+
+                if ($drive->shouldUploadClub((string) $club->id) && is_string($json) && $json !== '') {
+                    try {
+                        $drive->uploadClubJson($club, $json, now());
+                        $uploaded[] = (string) $club->id;
+                    } catch (\Throwable $e) {
+                        $driveError = $e->getMessage();
+                        report($e);
+                        Log::error('Scheduled Google Drive backup failed', [
+                            'club_id' => $club->id,
+                            'error' => $e->getMessage(),
+                        ]);
+                    }
+                }
             } catch (\Throwable $e) {
                 report($e);
                 Log::error('Scheduled club backup failed', [
@@ -52,5 +68,10 @@ class ClubBackupJob implements ShouldQueue
                 ]);
             }
         });
+
+        $status = $drive->publicStatus();
+        if ($status['connected'] && $status['enabled']) {
+            $drive->recordUploadResult($uploaded, $driveError);
+        }
     }
 }
