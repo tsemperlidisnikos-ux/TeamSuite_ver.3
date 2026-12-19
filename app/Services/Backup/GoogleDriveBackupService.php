@@ -6,6 +6,7 @@ use App\Models\Club;
 use App\Models\ClubBackup;
 use App\Models\User;
 use App\Services\Platform\PlatformConfigService;
+use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Support\Facades\Cache;
@@ -219,6 +220,17 @@ class GoogleDriveBackupService
         $this->uploadJsonFile($access, $rootId, 'TeamSuite platform '.$at->format('Y-m-d_H-i').'.json', $json);
     }
 
+    public function deleteExpiredBackups(DateTimeInterface $cutoff): void
+    {
+        $access = $this->accessToken();
+        $rootId = $this->rootFolderId($access);
+        $this->deleteExpiredJsonInFolder($access, $rootId, $cutoff);
+
+        foreach ($this->listChildren($access, $rootId, true) as $folder) {
+            $this->deleteExpiredJsonInFolder($access, $folder['id'], $cutoff);
+        }
+    }
+
     /**
      * @return array{uploaded: list<string>, error: ?string}
      */
@@ -422,6 +434,79 @@ class GoogleDriveBackupService
         }
 
         return $id;
+    }
+
+    /**
+     * @return list<array{id: string, name: string}>
+     */
+    private function listChildren(string $accessToken, string $parentId, bool $folders): array
+    {
+        $mime = $folders
+            ? "mimeType = 'application/vnd.google-apps.folder'"
+            : "mimeType != 'application/vnd.google-apps.folder'";
+        $query = sprintf(
+            "'%s' in parents and %s and trashed = false",
+            $this->escapeDriveQuery($parentId),
+            $mime,
+        );
+        $children = [];
+        $pageToken = null;
+
+        do {
+            $params = [
+                'pageSize' => 100,
+                'fields' => 'nextPageToken,files(id,name)',
+                'q' => $query,
+            ];
+            if (is_string($pageToken) && $pageToken !== '') {
+                $params['pageToken'] = $pageToken;
+            }
+
+            $response = $this->driveHttp($accessToken)->get('https://www.googleapis.com/drive/v3/files', $params);
+            $json = $response->json();
+            if (! $response->successful()) {
+                $message = is_array($json) ? (string) data_get($json, 'error.message', '') : '';
+                throw new RuntimeException($message !== '' ? $message : 'Αποτυχία ανάγνωσης αρχείων Drive.');
+            }
+
+            foreach (is_array($json['files'] ?? null) ? $json['files'] : [] as $file) {
+                if (! is_array($file)) {
+                    continue;
+                }
+                $id = (string) ($file['id'] ?? '');
+                $name = (string) ($file['name'] ?? '');
+                if ($id !== '' && $name !== '') {
+                    $children[] = ['id' => $id, 'name' => $name];
+                }
+            }
+
+            $pageToken = is_array($json) ? (string) ($json['nextPageToken'] ?? '') : '';
+        } while ($pageToken !== '');
+
+        return $children;
+    }
+
+    private function deleteExpiredJsonInFolder(string $accessToken, string $folderId, DateTimeInterface $cutoff): void
+    {
+        foreach ($this->listChildren($accessToken, $folderId, false) as $file) {
+            if (! preg_match('/(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})\.json$/', $file['name'], $parts)) {
+                continue;
+            }
+            $stampedAt = CarbonImmutable::createFromFormat(
+                'Y-m-d H:i',
+                $parts[1].' '.$parts[2].':'.$parts[3],
+                (string) config('app.timezone'),
+            );
+            if ($stampedAt === false || ! $stampedAt->lt($cutoff)) {
+                continue;
+            }
+
+            $response = $this->driveHttp($accessToken)->delete('https://www.googleapis.com/drive/v3/files/'.$file['id']);
+            if (! $response->successful() && $response->status() !== 404) {
+                $message = (string) data_get($response->json(), 'error.message', '');
+                throw new RuntimeException($message !== '' ? $message : 'Αποτυχία διαγραφής παλιού αντιγράφου από το Drive.');
+            }
+        }
     }
 
     private function findChild(string $accessToken, string $parentId, string $name, bool $folder): ?string

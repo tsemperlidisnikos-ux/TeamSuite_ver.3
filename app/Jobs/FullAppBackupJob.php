@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\ClubBackup;
+use App\Services\Backup\BackupRetentionService;
 use App\Services\Backup\ClubBackupProgress;
 use App\Services\Backup\GoogleDriveBackupService;
 use App\Services\Backup\TeamSuitePlatformExporter;
@@ -21,12 +22,14 @@ class FullAppBackupJob implements ShouldQueue
     public function __construct(
         public bool $uploadToDrive = false,
         public bool $requireDriveUpload = false,
+        public bool $keepLocal = true,
     ) {}
 
     public function handle(
         TeamSuitePlatformExporter $exporter,
         GoogleDriveBackupService $drive,
         ClubBackupProgress $progress,
+        BackupRetentionService $retention,
     ): void {
         $progress->startAll();
 
@@ -38,7 +41,7 @@ class FullAppBackupJob implements ShouldQueue
             $filename = 'backups/platform/'.$exportedAt->format('Y-m-d_H-i').'.json';
             Storage::disk('local')->put($filename, is_string($json) ? $json : '{}');
 
-            ClubBackup::query()->create([
+            $backup = ClubBackup::query()->create([
                 'id' => (string) Str::uuid(),
                 'club_id' => null,
                 'scope' => 'platform',
@@ -49,11 +52,14 @@ class FullAppBackupJob implements ShouldQueue
             ]);
 
             if (! $this->uploadToDrive || ! is_string($json) || $json === '') {
+                $retention->prune();
+
                 return;
             }
 
             $status = $drive->publicStatus();
             $error = null;
+            $uploaded = false;
             if (! $status['connected']) {
                 $error = $this->requireDriveUpload ? 'Το Google Drive δεν είναι συνδεδεμένο.' : null;
             } elseif (! $status['enabled']) {
@@ -61,6 +67,7 @@ class FullAppBackupJob implements ShouldQueue
             } else {
                 try {
                     $drive->uploadPlatformJson($json, $exportedAt);
+                    $uploaded = true;
                 } catch (\Throwable $e) {
                     $error = $e->getMessage();
                     report($e);
@@ -70,9 +77,16 @@ class FullAppBackupJob implements ShouldQueue
                 }
             }
 
-            if ($status['connected'] && ($status['enabled'] || $this->requireDriveUpload)) {
-                $drive->recordUploadResult($error === null && $status['enabled'] ? ['platform'] : [], $error);
+            if (! $this->keepLocal && $uploaded) {
+                Storage::disk('local')->delete($filename);
+                $backup->update(['storage_path' => null]);
             }
+
+            if ($status['connected'] && ($status['enabled'] || $this->requireDriveUpload)) {
+                $drive->recordUploadResult($uploaded ? ['platform'] : [], $error);
+            }
+
+            $retention->prune();
         } finally {
             $progress->finishAll();
         }

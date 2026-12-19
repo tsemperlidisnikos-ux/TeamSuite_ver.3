@@ -10,6 +10,7 @@ use App\Models\Club;
 use App\Models\ClubBackup;
 use App\Models\ClubSetting;
 use App\Models\User;
+use App\Services\Backup\BackupRetentionService;
 use App\Services\Backup\ClubBackupProgress;
 use App\Services\Backup\GoogleDriveBackupService;
 use App\Services\Backup\TeamSuiteBackupParser;
@@ -116,6 +117,7 @@ class ClubExportAndAnnouncementResendTest extends TestCase
             app(TeamSuiteClubExporter::class),
             app(GoogleDriveBackupService::class),
             app(ClubBackupProgress::class),
+            app(BackupRetentionService::class),
         );
 
         $backup = ClubBackup::query()->where('club_id', $club->id)->where('source', 'scheduled')->first();

@@ -6,6 +6,7 @@ use App\Jobs\ClubBackupJob;
 use App\Models\Athlete;
 use App\Models\Club;
 use App\Models\User;
+use App\Services\Backup\BackupRetentionService;
 use App\Services\Backup\ClubBackupProgress;
 use App\Services\Backup\GoogleDriveBackupService;
 use App\Services\Backup\TeamSuiteClubExporter;
@@ -200,6 +201,7 @@ class GoogleDriveBackupTest extends TestCase
             app(TeamSuiteClubExporter::class),
             app(GoogleDriveBackupService::class),
             app(ClubBackupProgress::class),
+            app(BackupRetentionService::class),
         );
 
         $this->assertNotEmpty(Storage::disk('local')->files('backups/'.$club->slug));
@@ -223,10 +225,11 @@ class GoogleDriveBackupTest extends TestCase
             app(TeamSuiteClubExporter::class),
             app(GoogleDriveBackupService::class),
             app(ClubBackupProgress::class),
+            app(BackupRetentionService::class),
         );
 
         $this->assertNotEmpty(Storage::disk('local')->files('backups/'.$club->slug));
-        Http::assertNothingSent();
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'googleapis.com/upload/drive/v3/files'));
         $this->assertSame([], app(PlatformConfigService::class)->get()['googleDriveBackup']['lastClubs']);
     }
 

@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Club;
 use App\Models\ClubBackup;
+use App\Services\Backup\BackupRetentionService;
 use App\Services\Backup\ClubBackupProgress;
 use App\Services\Backup\GoogleDriveBackupService;
 use App\Services\Backup\TeamSuiteClubExporter;
@@ -26,12 +27,14 @@ class ClubBackupJob implements ShouldQueue
         public ?array $clubIds = null,
         public bool $uploadToDrive = true,
         public bool $requireDriveUpload = false,
+        public bool $keepLocal = true,
     ) {}
 
     public function handle(
         TeamSuiteClubExporter $exporter,
         GoogleDriveBackupService $drive,
         ClubBackupProgress $progress,
+        BackupRetentionService $retention,
     ): void {
         $progress->startAll();
         $uploaded = [];
@@ -50,7 +53,7 @@ class ClubBackupJob implements ShouldQueue
                     $filename = 'backups/'.$club->slug.'/'.now()->format('Y-m-d_H-i').'.json';
                     Storage::disk('local')->put($filename, $json);
 
-                    ClubBackup::query()->create([
+                    $backup = ClubBackup::query()->create([
                         'id' => (string) Str::uuid(),
                         'club_id' => $club->id,
                         'scope' => 'club',
@@ -67,10 +70,12 @@ class ClubBackupJob implements ShouldQueue
                         ],
                     ]);
 
+                    $uploadedThisClub = false;
                     if ($this->uploadToDrive && $drive->shouldUploadClub((string) $club->id) && is_string($json) && $json !== '') {
                         try {
                             $drive->uploadClubJson($club, $json, now());
                             $uploaded[] = (string) $club->id;
+                            $uploadedThisClub = true;
                         } catch (\Throwable $e) {
                             $driveError = $e->getMessage();
                             report($e);
@@ -79,6 +84,11 @@ class ClubBackupJob implements ShouldQueue
                                 'error' => $e->getMessage(),
                             ]);
                         }
+                    }
+
+                    if (! $this->keepLocal && $uploadedThisClub) {
+                        Storage::disk('local')->delete($filename);
+                        $backup->update(['storage_path' => null]);
                     }
                 } catch (\Throwable $e) {
                     report($e);
@@ -101,6 +111,8 @@ class ClubBackupJob implements ShouldQueue
             if ($status['connected'] && ($status['enabled'] || ($this->requireDriveUpload && $this->uploadToDrive))) {
                 $drive->recordUploadResult($uploaded, $driveError);
             }
+
+            $retention->prune();
         } finally {
             $progress->finishAll();
         }

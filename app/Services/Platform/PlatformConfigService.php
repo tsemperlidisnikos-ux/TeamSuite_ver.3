@@ -54,7 +54,7 @@ class PlatformConfigService
     }
 
     /**
-     * @return array{enabled: bool, frequency: string, timeLocal: string, dayOfWeek: int, dayOfMonth: int, mode: string, lastRunAt: ?string}
+     * @return array{enabled: bool, frequency: string, timeLocal: string, dayOfWeek: int, dayOfMonth: int, mode: string, keepLocal: bool, keepDrive: bool, lastRunAt: ?string}
      */
     public function defaultBackupScheduleRule(array $overrides = []): array
     {
@@ -65,19 +65,23 @@ class PlatformConfigService
             'dayOfWeek' => 1,
             'dayOfMonth' => 1,
             'mode' => 'download',
+            'keepLocal' => true,
+            'keepDrive' => false,
             'lastRunAt' => null,
         ], $overrides);
     }
 
     /**
-     * @return array{fullApp: array<string, mixed>, perClub: array<string, mixed>, clubIds: list<string>}
+     * @return array{fullApp: array<string, mixed>, perClub: array<string, mixed>, clubIds: list<string>, retentionDays: int, lastRetentionOn: ?string}
      */
     public function defaultBackupSchedules(): array
     {
         return [
-            'fullApp' => $this->defaultBackupScheduleRule(['mode' => 'download']),
-            'perClub' => $this->defaultBackupScheduleRule(['mode' => 'cloud', 'enabled' => true]),
+            'fullApp' => $this->defaultBackupScheduleRule(['mode' => 'download', 'keepLocal' => true, 'keepDrive' => false]),
+            'perClub' => $this->defaultBackupScheduleRule(['mode' => 'cloud', 'enabled' => true, 'keepLocal' => true, 'keepDrive' => true]),
             'clubIds' => [],
+            'retentionDays' => 30,
+            'lastRetentionOn' => null,
         ];
     }
 
@@ -113,7 +117,7 @@ class PlatformConfigService
 
     /**
      * @param  array<string, mixed>|null  $stored
-     * @return array{fullApp: array<string, mixed>, perClub: array<string, mixed>, clubIds: list<string>}
+     * @return array{fullApp: array<string, mixed>, perClub: array<string, mixed>, clubIds: list<string>, retentionDays: int, lastRetentionOn: ?string}
      */
     public function sanitizeBackupSchedules(?array $stored): array
     {
@@ -130,9 +134,19 @@ class PlatformConfigService
             $frequency = in_array($rule['frequency'] ?? '', ['daily', 'weekly', 'monthly'], true)
                 ? $rule['frequency']
                 : $base[$key]['frequency'];
-            $mode = in_array($rule['mode'] ?? '', ['download', 'cloud', 'both'], true)
+            $mode = in_array($rule['mode'] ?? '', ['download', 'cloud', 'both', 'drive'], true)
                 ? $rule['mode']
                 : $base[$key]['mode'];
+            $keepLocal = array_key_exists('keepLocal', $rule)
+                ? (bool) $rule['keepLocal']
+                : $mode !== 'drive';
+            $keepDrive = array_key_exists('keepDrive', $rule)
+                ? (bool) $rule['keepDrive']
+                : in_array($mode, ['cloud', 'both', 'drive'], true);
+            if (! $keepLocal && ! $keepDrive) {
+                $keepLocal = true;
+            }
+            $mode = $keepLocal && $keepDrive ? 'both' : ($keepDrive ? 'drive' : 'download');
             $base[$key] = [
                 'enabled' => (bool) ($rule['enabled'] ?? false),
                 'frequency' => $frequency,
@@ -142,9 +156,17 @@ class PlatformConfigService
                 'dayOfWeek' => max(0, min(6, (int) ($rule['dayOfWeek'] ?? $base[$key]['dayOfWeek']))),
                 'dayOfMonth' => max(1, min(28, (int) ($rule['dayOfMonth'] ?? $base[$key]['dayOfMonth']))),
                 'mode' => $mode,
+                'keepLocal' => $keepLocal,
+                'keepDrive' => $keepDrive,
                 'lastRunAt' => isset($rule['lastRunAt']) && is_string($rule['lastRunAt']) ? $rule['lastRunAt'] : null,
             ];
         }
+
+        $retentionDays = (int) ($stored['retentionDays'] ?? $base['retentionDays']);
+        $base['retentionDays'] = max(1, min(3650, $retentionDays > 0 ? $retentionDays : $base['retentionDays']));
+        $base['lastRetentionOn'] = isset($stored['lastRetentionOn']) && is_string($stored['lastRetentionOn']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $stored['lastRetentionOn'])
+            ? $stored['lastRetentionOn']
+            : null;
 
         $clubIds = [];
         if (is_array($stored['clubIds'] ?? null)) {

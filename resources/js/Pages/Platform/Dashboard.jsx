@@ -199,6 +199,8 @@ const defaultBackupRule = {
     dayOfWeek: 1,
     dayOfMonth: 1,
     mode: 'download',
+    keepLocal: true,
+    keepDrive: false,
     lastRunAt: null,
 };
 
@@ -233,8 +235,9 @@ export default function Dashboard({
     const scheduleForm = useForm({
         backupSchedules: platformConfig?.backupSchedules || {
             fullApp: { ...defaultBackupRule },
-            perClub: { ...defaultBackupRule, enabled: true, mode: 'cloud' },
+            perClub: { ...defaultBackupRule, enabled: true, mode: 'cloud', keepLocal: true, keepDrive: true },
             clubIds: [],
+            retentionDays: 30,
         },
     });
     const driveForm = useForm({
@@ -289,6 +292,15 @@ export default function Dashboard({
     };
 
     const saveSchedule = () => {
+        const schedules = scheduleForm.data.backupSchedules || {};
+        const missingDestination = ['fullApp', 'perClub'].some((key) => {
+            const rule = schedules[key] || {};
+            return rule.keepLocal === false && !rule.keepDrive;
+        });
+        if (missingDestination) {
+            window.alert('Επιλέξτε τουλάχιστον έναν προορισμό: τοπικά ή Google Drive.');
+            return;
+        }
         scheduleForm.post(route('platform.backup.schedule'), { preserveScroll: true });
     };
 
@@ -1321,10 +1333,10 @@ export default function Dashboard({
                         {activeItem?.id === 'schedule' && (
                             <Panel>
                                 <p className="mb-3 text-sm text-ts-muted">
-                                    Ορίστε πότε γίνεται full backup εφαρμογής και ανά σύλλογο. Η ώρα
-                                    είναι ώρα Ελλάδας και ελέγχεται κάθε λεπτό. Ο τρόπος Cloud /
-                                    δίσκος ανεβάζει το αντίγραφο στο Google Drive, αν το ανέβασμα
-                                    είναι ενεργό.
+                                    Ορίστε πότε γίνεται full backup εφαρμογής και ανά σύλλογο, πού
+                                    αποθηκεύεται το αντίγραφο και πόσες ημέρες διατηρείται. Η ώρα
+                                    είναι ώρα Ελλάδας και ελέγχεται κάθε λεπτό. Το Google Drive
+                                    ανεβάζει το αντίγραφο μόνο αν το ανέβασμα είναι ενεργό.
                                 </p>
                                 {['fullApp', 'perClub'].map((key) => {
                                     const rule =
@@ -1379,22 +1391,37 @@ export default function Dashboard({
                                                         }
                                                     />
                                                 </label>
-                                                <label className="block text-sm">
-                                                    Τρόπος
-                                                    <select
-                                                        className={`${field} mt-1`}
-                                                        value={rule.mode || 'download'}
-                                                        onChange={(e) =>
-                                                            patchScheduleRule(key, {
-                                                                mode: e.target.value,
-                                                            })
-                                                        }
-                                                    >
-                                                        <option value="download">Λήψη JSON</option>
-                                                        <option value="cloud">Cloud / δίσκος</option>
-                                                        <option value="both">Και τα δύο</option>
-                                                    </select>
-                                                </label>
+                                                <div className="block text-sm sm:col-span-2">
+                                                    Προορισμός
+                                                    <div className="mt-2 flex flex-wrap gap-4">
+                                                        <label className="flex items-center gap-2">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={rule.keepLocal !== false}
+                                                                onChange={(e) =>
+                                                                    patchScheduleRule(key, {
+                                                                        keepLocal: e.target.checked,
+                                                                        keepDrive: !!rule.keepDrive,
+                                                                    })
+                                                                }
+                                                            />
+                                                            Τοπικά
+                                                        </label>
+                                                        <label className="flex items-center gap-2">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={!!rule.keepDrive}
+                                                                onChange={(e) =>
+                                                                    patchScheduleRule(key, {
+                                                                        keepLocal: rule.keepLocal !== false,
+                                                                        keepDrive: e.target.checked,
+                                                                    })
+                                                                }
+                                                            />
+                                                            Google Drive
+                                                        </label>
+                                                    </div>
+                                                </div>
                                             </div>
                                             {rule.lastRunAt ? (
                                                 <p className="mt-2 text-xs text-ts-muted">
@@ -1404,6 +1431,29 @@ export default function Dashboard({
                                         </div>
                                     );
                                 })}
+                                <label className="mb-3 block max-w-xs text-sm">
+                                    Διατήρηση αντιγράφων (ημέρες)
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        max="3650"
+                                        className={`${field} mt-1`}
+                                        value={scheduleForm.data.backupSchedules?.retentionDays ?? 30}
+                                        onChange={(e) =>
+                                            scheduleForm.setData('backupSchedules', {
+                                                ...(scheduleForm.data.backupSchedules || {}),
+                                                retentionDays: Number(e.target.value || 30),
+                                            })
+                                        }
+                                    />
+                                </label>
+                                {scheduleForm.errors.backupSchedules ||
+                                scheduleForm.errors['backupSchedules.retentionDays'] ? (
+                                    <p className="mb-3 text-sm text-red-700">
+                                        {scheduleForm.errors.backupSchedules ||
+                                            scheduleForm.errors['backupSchedules.retentionDays']}
+                                    </p>
+                                ) : null}
                                 <div className="flex flex-wrap gap-2">
                                     <button
                                         type="button"

@@ -53,7 +53,22 @@ class PlatformBackupController extends Controller
             'backupSchedules.perClub' => ['sometimes', 'array'],
             'backupSchedules.clubIds' => ['sometimes', 'array'],
             'backupSchedules.clubIds.*' => ['string'],
+            'backupSchedules.retentionDays' => ['sometimes', 'integer', 'min:1', 'max:3650'],
         ]);
+
+        foreach (['fullApp', 'perClub'] as $key) {
+            $rule = $data['backupSchedules'][$key] ?? null;
+            if (! is_array($rule)) {
+                continue;
+            }
+            $keepLocal = array_key_exists('keepLocal', $rule) ? (bool) $rule['keepLocal'] : null;
+            $keepDrive = array_key_exists('keepDrive', $rule) ? (bool) $rule['keepDrive'] : null;
+            if ($keepLocal === false && $keepDrive === false) {
+                return back()->withErrors([
+                    'backupSchedules' => 'Επιλέξτε τουλάχιστον έναν προορισμό: τοπικά ή Google Drive.',
+                ]);
+            }
+        }
 
         $config->update(['backupSchedules' => $data['backupSchedules']]);
 
@@ -173,7 +188,13 @@ class PlatformBackupController extends Controller
         abort_unless($request->user()?->is_platform_admin, 403);
 
         $progress->startAll();
-        ClubBackupJob::dispatch();
+        $perClub = $config->get()['backupSchedules']['perClub'] ?? $config->defaultBackupScheduleRule(['mode' => 'cloud', 'keepDrive' => true]);
+        $keepDrive = (bool) ($perClub['keepDrive'] ?? true);
+        ClubBackupJob::dispatch(
+            uploadToDrive: $keepDrive,
+            requireDriveUpload: $keepDrive,
+            keepLocal: (bool) ($perClub['keepLocal'] ?? true),
+        );
 
         $schedules = $config->get()['backupSchedules'] ?? $config->defaultBackupSchedules();
         $now = now()->toIso8601String();

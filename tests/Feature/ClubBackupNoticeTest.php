@@ -6,6 +6,7 @@ use App\Jobs\ClubBackupJob;
 use App\Models\Athlete;
 use App\Models\Club;
 use App\Models\User;
+use App\Services\Backup\BackupRetentionService;
 use App\Services\Backup\ClubBackupProgress;
 use App\Services\Backup\GoogleDriveBackupService;
 use App\Services\Backup\TeamSuiteClubExporter;
@@ -111,6 +112,7 @@ class ClubBackupNoticeTest extends TestCase
             app(TeamSuiteClubExporter::class),
             app(GoogleDriveBackupService::class),
             app(ClubBackupProgress::class),
+            app(BackupRetentionService::class),
         );
 
         $this->actingAs($clubUser)
@@ -135,6 +137,7 @@ class ClubBackupNoticeTest extends TestCase
             app(TeamSuiteClubExporter::class),
             app(GoogleDriveBackupService::class),
             app(ClubBackupProgress::class),
+            app(BackupRetentionService::class),
         );
 
         $this->actingAs($user)
