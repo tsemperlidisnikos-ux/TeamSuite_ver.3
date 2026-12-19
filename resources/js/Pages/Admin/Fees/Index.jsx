@@ -544,6 +544,17 @@ export default function Index({
                                         >
                                             Προφίλ
                                         </Link>
+                                        {r.owed > 0.009 ? (
+                                            <button
+                                                type="button"
+                                                className="rounded-md border border-ts-border px-2 py-1 text-xs hover:bg-ts-hover"
+                                                onClick={() =>
+                                                    router.post(route('admin.fees.viva', r.id))
+                                                }
+                                            >
+                                                Viva
+                                            </button>
+                                        ) : null}
                                     </div>
                                 </td>
                             </tr>
@@ -910,6 +921,15 @@ export default function Index({
                     Επίλεξε αποθηκευμένο πρότυπο και δημιούργησε χρεώσεις στους ενεργούς αθλητές
                     (χωρίς διπλοεγγραφές για τον ίδιο μήνα).
                 </p>
+                <div className="mb-3 flex justify-end">
+                    <button
+                        type="button"
+                        className="rounded-md border border-ts-border px-3 py-1.5 text-sm"
+                        onClick={() => router.post(route('admin.fees.templates.fix-inactive'))}
+                    >
+                        Διόρθωση ανενεργών
+                    </button>
+                </div>
                 {templates.length === 0 ? (
                     <div className="rounded-md border border-dashed border-ts-border px-4 py-10 text-center">
                         <h4 className="mb-1 font-semibold text-ts-fg">Δεν υπάρχουν πρότυπα</h4>

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Admin\Concerns\InteractsWithClubResource;
 use App\Http\Controllers\Controller;
 use App\Models\Association;
+use App\Models\Athlete;
 use App\Models\AthleteTransaction;
 use App\Models\BudgetLine;
 use App\Models\CashAccount;
@@ -20,6 +21,7 @@ use App\Support\PersonNameSplitter;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -219,6 +221,17 @@ class FinanceController extends Controller
             'associationOptions' => $associationOptions,
             'sportOptions' => $sportOptions,
             'coachOptions' => $coachOptions,
+            'registryPeople' => $this->clubQuery(Athlete::class, $request)
+                ->orderBy('last_name')
+                ->orderBy('first_name')
+                ->get(['id', 'first_name', 'last_name'])
+                ->map(fn (Athlete $athlete) => [
+                    'id' => (string) $athlete->id,
+                    'last_name' => (string) $athlete->last_name,
+                    'first_name' => (string) $athlete->first_name,
+                ])
+                ->values()
+                ->all(),
             'categories' => [
                 'income' => array_values(array_unique(array_merge(
                     $showAthleteSubscriptions ? [FinancePageMetrics::ATHLETE_SUBSCRIPTIONS] : [],
@@ -246,8 +259,17 @@ class FinanceController extends Controller
             'vat_rate' => 'nullable|numeric|min:0|max:100',
             'notes' => 'nullable|string|max:2000',
             'person_name' => 'nullable|string|max:160',
+            'surname' => 'nullable|string|max:80',
+            'first_name' => 'nullable|string|max:80',
+            'subscription_period' => 'nullable|string|max:7',
+            'documents' => 'nullable|array|max:2',
+            'documents.*' => 'file|mimes:pdf,jpg,jpeg,png|max:200',
         ]);
         $this->assertMonthOpen($request, $data['occurred_on'] ?? now()->toDateString());
+        $personName = trim((string) ($data['person_name'] ?? ''));
+        if ($personName === '') {
+            $personName = trim(($data['surname'] ?? '').' '.($data['first_name'] ?? ''));
+        }
 
         $payload = [
             'club_id' => $this->clubId($request),
@@ -264,7 +286,9 @@ class FinanceController extends Controller
                 'paymentMethod' => $data['payment_method'] ?? '',
                 'vatRate' => (float) ($data['vat_rate'] ?? 0),
                 'notes' => $data['notes'] ?? '',
-            ], $this->personMetaFromInput($data['person_name'] ?? null)),
+                'subscriptionPeriod' => $data['subscription_period'] ?? '',
+                'documents' => $this->storeFinanceDocuments($request),
+            ], $this->personMetaFromInput($personName !== '' ? $personName : null)),
         ];
 
         Revenue::query()->withoutGlobalScopes()->create($payload);
@@ -287,6 +311,10 @@ class FinanceController extends Controller
             'vat_rate' => 'nullable|numeric|min:0|max:100',
             'notes' => 'nullable|string|max:2000',
             'person_name' => 'nullable|string|max:160',
+            'surname' => 'nullable|string|max:80',
+            'first_name' => 'nullable|string|max:80',
+            'documents' => 'nullable|array|max:2',
+            'documents.*' => 'file|mimes:pdf,jpg,jpeg,png|max:200',
             'coach_id' => 'nullable|uuid',
             'match_details' => 'nullable|array',
             'match_details.sport' => 'nullable|string|max:120',
@@ -354,10 +382,14 @@ class FinanceController extends Controller
         $occurredOn = $data['occurred_on'] ?? now()->toDateString();
         $this->assertMonthOpen($request, $occurredOn);
 
+        $personName = trim((string) ($data['person_name'] ?? ''));
+        if ($personName === '') {
+            $personName = trim(($data['surname'] ?? '').' '.($data['first_name'] ?? ''));
+        }
         $personMeta = $this->personMetaFromCoachOrInput(
             $request,
             $data['coach_id'] ?? null,
-            $data['person_name'] ?? null,
+            $personName !== '' ? $personName : null,
         );
         if (($data['sport'] ?? '') === '' && isset($personMeta['sport']) && $personMeta['sport'] !== '') {
             $data['sport'] = $personMeta['sport'];
@@ -371,6 +403,7 @@ class FinanceController extends Controller
             'paymentMethod' => $data['payment_method'] ?? '',
             'vatRate' => (float) ($data['vat_rate'] ?? 0),
             'notes' => $data['notes'] ?? '',
+            'documents' => $this->storeFinanceDocuments($request),
         ], $personMeta);
         if ($matchDetails !== null) {
             $meta['matchDetails'] = $matchDetails;
@@ -437,6 +470,112 @@ class FinanceController extends Controller
         return redirect()
             ->route('admin.finance.index', ['tab' => 'accounts'])
             ->with('success', "Ο μήνας {$yearMonth} κλείστηκε.");
+    }
+
+    public function reopenMonth(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'year_month' => ['required', 'string', 'regex:/^\d{4}-\d{2}$/'],
+        ]);
+
+        $this->clubQuery(ClosedFinanceMonth::class, $request)
+            ->where('year_month', $data['year_month'])
+            ->delete();
+
+        return redirect()
+            ->route('admin.finance.index', ['tab' => 'accounts'])
+            ->with('success', "Ο μήνας {$data['year_month']} ξανάνοιξε.");
+    }
+
+    public function updateRevenue(Request $request, string $id): RedirectResponse
+    {
+        $row = $this->clubQuery(Revenue::class, $request)->findOrFail($id);
+        $data = $request->validate([
+            'amount' => 'nullable|numeric|min:0',
+            'description' => 'nullable|string|max:255',
+            'occurred_on' => 'nullable|date',
+            'person_name' => 'nullable|string|max:160',
+            'payment_method' => 'nullable|string|max:40',
+            'notes' => 'nullable|string|max:2000',
+        ]);
+        $this->assertMonthOpen($request, (string) ($data['occurred_on'] ?? optional($row->occurred_on)->toDateString() ?? now()->toDateString()));
+        $meta = is_array($row->meta) ? $row->meta : [];
+        if (array_key_exists('person_name', $data) && $data['person_name'] !== null) {
+            $meta['personName'] = $data['person_name'];
+        }
+        if (array_key_exists('payment_method', $data) && $data['payment_method'] !== null) {
+            $meta['paymentMethod'] = $data['payment_method'];
+        }
+        if (array_key_exists('notes', $data) && $data['notes'] !== null) {
+            $meta['notes'] = $data['notes'];
+        }
+        $row->fill([
+            'amount' => $data['amount'] ?? $row->amount,
+            'description' => $data['description'] ?? $row->description,
+            'occurred_on' => $data['occurred_on'] ?? $row->occurred_on,
+            'meta' => $meta,
+        ])->save();
+
+        return back()->with('success', 'Το έσοδο ενημερώθηκε.');
+    }
+
+    public function destroyRevenue(Request $request, string $id): RedirectResponse
+    {
+        $row = $this->clubQuery(Revenue::class, $request)->findOrFail($id);
+        $this->assertMonthOpen($request, optional($row->occurred_on)->toDateString() ?? now()->toDateString());
+        $row->delete();
+
+        return back()->with('success', 'Το έσοδο διαγράφηκε.');
+    }
+
+    public function updateExpense(Request $request, string $id): RedirectResponse
+    {
+        $row = $this->clubQuery(Expense::class, $request)->findOrFail($id);
+        $data = $request->validate([
+            'amount' => 'nullable|numeric|min:0',
+            'description' => 'nullable|string|max:255',
+            'occurred_on' => 'nullable|date',
+            'person_name' => 'nullable|string|max:160',
+            'payment_method' => 'nullable|string|max:40',
+            'notes' => 'nullable|string|max:2000',
+        ]);
+        $this->assertMonthOpen($request, (string) ($data['occurred_on'] ?? optional($row->occurred_on)->toDateString() ?? now()->toDateString()));
+        $meta = is_array($row->meta) ? $row->meta : [];
+        if (array_key_exists('person_name', $data) && $data['person_name'] !== null) {
+            $meta['personName'] = $data['person_name'];
+        }
+        if (array_key_exists('payment_method', $data) && $data['payment_method'] !== null) {
+            $meta['paymentMethod'] = $data['payment_method'];
+        }
+        if (array_key_exists('notes', $data) && $data['notes'] !== null) {
+            $meta['notes'] = $data['notes'];
+        }
+        $row->fill([
+            'amount' => $data['amount'] ?? $row->amount,
+            'description' => $data['description'] ?? $row->description,
+            'occurred_on' => $data['occurred_on'] ?? $row->occurred_on,
+            'meta' => $meta,
+        ])->save();
+
+        return back()->with('success', 'Το έξοδο ενημερώθηκε.');
+    }
+
+    public function destroyExpense(Request $request, string $id): RedirectResponse
+    {
+        $row = $this->clubQuery(Expense::class, $request)->findOrFail($id);
+        $this->assertMonthOpen($request, optional($row->occurred_on)->toDateString() ?? now()->toDateString());
+        $row->delete();
+
+        return back()->with('success', 'Το έξοδο διαγράφηκε.');
+    }
+
+    public function destroyCashAccount(Request $request, string $id): RedirectResponse
+    {
+        $this->clubQuery(CashAccount::class, $request)->findOrFail($id)->delete();
+
+        return redirect()
+            ->route('admin.finance.index', ['tab' => 'accounts'])
+            ->with('success', 'Το ταμείο διαγράφηκε.');
     }
 
     public function storeBudgetLine(Request $request): RedirectResponse
@@ -761,6 +900,31 @@ class FinanceController extends Controller
     /**
      * @return array{surname?: string, firstName?: string}
      */
+    /**
+     * @return list<array{name: string, path: string}>
+     */
+    private function storeFinanceDocuments(Request $request): array
+    {
+        $files = $request->file('documents', []);
+        if (! is_array($files)) {
+            $files = $files ? [$files] : [];
+        }
+
+        $stored = [];
+        foreach (array_slice($files, 0, 2) as $file) {
+            if (! $file) {
+                continue;
+            }
+            $path = $file->store('finance/'.$this->clubId($request), 'public');
+            $stored[] = [
+                'name' => $file->getClientOriginalName(),
+                'path' => Storage::disk('public')->url($path),
+            ];
+        }
+
+        return $stored;
+    }
+
     private function personMetaFromInput(?string $personName): array
     {
         $trimmed = trim((string) $personName);

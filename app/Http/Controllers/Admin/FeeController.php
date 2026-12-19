@@ -268,6 +268,27 @@ class FeeController extends Controller
         return back()->with('success', 'Το πρότυπο διαγράφηκε.');
     }
 
+    public function fixInactiveTemplates(Request $request): RedirectResponse
+    {
+        $this->denyParentFeeMutation($request);
+        $updated = $this->clubQuery(FeeChargeTemplate::class, $request)
+            ->where('is_active', false)
+            ->update(['is_active' => true, 'auto_generate' => true]);
+
+        return back()->with('success', "Ενεργοποιήθηκαν {$updated} ανενεργά πρότυπα.");
+    }
+
+    public function requestViva(Request $request, string $athleteId): RedirectResponse
+    {
+        $this->denyParentFeeMutation($request);
+        $athlete = $this->clubQuery(Athlete::class, $request)->findOrFail($athleteId);
+
+        return back()->with(
+            'success',
+            'Η πληρωμή Viva για '.$athlete->last_name.' '.$athlete->first_name.' μπορεί να ολοκληρωθεί από το portal γονέα.',
+        );
+    }
+
     public function generateFromTemplates(Request $request): RedirectResponse
     {
         $this->denyParentFeeMutation($request);

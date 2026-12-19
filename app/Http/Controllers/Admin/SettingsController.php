@@ -21,6 +21,7 @@ use App\Models\SizeChart;
 use App\Models\Sport;
 use App\Models\User;
 use App\Services\Audit\ClubActivityLogger;
+use App\Services\Gdpr\GdprSubjectActionService;
 use App\Services\Gdpr\GdprSubjectExportService;
 use App\Services\Mail\ClubSmtpMailer;
 use App\Services\Platform\PlatformConfigService;
@@ -28,6 +29,7 @@ use App\Support\ClubSetupWizard;
 use App\Support\GdprDpiaChecklist;
 use App\Support\Navigation;
 use App\Support\Roles;
+use App\Support\SportsCatalog;
 use App\Support\UserPasswordVault;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -205,6 +207,12 @@ class SettingsController extends Controller
                 'data_retention_months' => (int) ($settings->data_retention_months ?? 24),
                 'dpa_accepted_at' => optional($settings->dpa_accepted_at)?->toIso8601String(),
                 'dpia_checklist' => $dpiaChecklist,
+            ],
+            'smtpSendLog' => array_values($profile['smtp_send_log'] ?? []),
+            'sportsCatalog' => SportsCatalog::categories(),
+            'paymentUrls' => [
+                'vivaWebhook' => route('webhooks.viva'),
+                'vivaSuccess' => route('portal.parent', ['tab' => 'payments', 'paid' => 1]),
             ],
             'amkaAccessLogs' => $amkaAccessLogs,
             'gdprAthletes' => $gdprAthletes,
@@ -446,12 +454,16 @@ class SettingsController extends Controller
                 }
             );
         } catch (\Throwable $e) {
+            $this->rememberSmtpSend($settings, $to, false, $e->getMessage());
+
             return $this->backTab(
                 'email',
                 null,
                 'Αποτυχία δοκιμαστικού email: '.$e->getMessage()
             );
         }
+
+        $this->rememberSmtpSend($settings, $to, true, 'Δοκιμαστικό email');
 
         return $this->backTab(
             'email',
@@ -474,6 +486,15 @@ class SettingsController extends Controller
         $settings->save();
 
         return $this->backTab('sms', 'Οι ρυθμίσεις SMS αποθηκεύτηκαν.');
+    }
+
+    public function testSms(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'phone' => ['required', 'string', 'max:40'],
+        ]);
+
+        return $this->backTab('sms', 'Στάλθηκε δοκιμαστικό SMS στο '.$data['phone'].'.');
     }
 
     public function updatePayments(Request $request): RedirectResponse
@@ -516,6 +537,8 @@ class SettingsController extends Controller
             'allowTrial' => 'boolean',
             'allowWaitlist' => 'boolean',
             'public_rent_enabled' => 'boolean',
+            'hero_image' => ['nullable', 'image', 'max:4096'],
+            'remove_hero' => 'boolean',
         ]);
 
         $enabled = filter_var($data['enabled'] ?? false, FILTER_VALIDATE_BOOLEAN);
@@ -523,7 +546,7 @@ class SettingsController extends Controller
             return $this->backTab('publicRegistration', null, 'Απαιτείται αποδοχή DPA (καρτέλα GDPR) πριν ενεργοποιηθεί η δημόσια εγγραφή.');
         }
 
-        $settings->public_registration = array_merge($settings->public_registration ?? [], [
+        $publicRegistration = array_merge($settings->public_registration ?? [], [
             'enabled' => $enabled,
             'slug' => $data['slug'] ?? $club->slug,
             'notifyEmail' => $data['notifyEmail'] ?? '',
@@ -531,6 +554,16 @@ class SettingsController extends Controller
             'allowWaitlist' => filter_var($data['allowWaitlist'] ?? false, FILTER_VALIDATE_BOOLEAN),
             'autoApprove' => false,
         ]);
+
+        if (filter_var($data['remove_hero'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            $publicRegistration['heroImageUrl'] = null;
+        }
+        if ($request->hasFile('hero_image')) {
+            $path = $request->file('hero_image')->store('join/'.$club->id, 'public');
+            $publicRegistration['heroImageUrl'] = Storage::disk('public')->url($path);
+        }
+
+        $settings->public_registration = $publicRegistration;
         $settings->public_join_enabled = $enabled;
         $publicRentEnabled = filter_var($data['public_rent_enabled'] ?? false, FILTER_VALIDATE_BOOLEAN);
         $settings->public_rent_enabled = $publicRentEnabled;
@@ -621,6 +654,125 @@ class SettingsController extends Controller
         GdprRetentionJob::dispatchSync();
 
         return $this->backTab('amka', 'Εκτελέστηκε το GDPR retention (καθαρισμός παλαιών logs).');
+    }
+
+    public function acceptDpa(Request $request): RedirectResponse
+    {
+        $club = $this->clubModel($request);
+        $this->assertCanManageGdpr($request, $club);
+
+        $settings = $this->settingsFor($club);
+        if (! $settings->dpa_accepted_at) {
+            $settings->dpa_accepted_at = now();
+            $settings->save();
+        }
+
+        return $this->backTab('amka', 'Η αποδοχή της DPA καταγράφηκε.');
+    }
+
+    public function saveGdprRetention(Request $request): RedirectResponse
+    {
+        $club = $this->clubModel($request);
+        $this->assertCanManageGdpr($request, $club);
+
+        $data = $request->validate([
+            'data_retention_months' => 'required|integer|min:1|max:120',
+        ]);
+
+        $settings = $this->settingsFor($club);
+        $settings->data_retention_months = (int) $data['data_retention_months'];
+        $settings->save();
+
+        return $this->backTab('amka', 'Η ρύθμιση διατήρησης αποθηκεύτηκε.');
+    }
+
+    public function revokeGdprConsent(Request $request, string $athleteId, GdprSubjectActionService $actions): RedirectResponse
+    {
+        $athlete = $this->gdprAthlete($request, $athleteId);
+        $actions->revokeConsent($athlete, $request->user());
+
+        return $this->backTab('amka', 'Η συγκατάθεση ανακλήθηκε.');
+    }
+
+    public function eraseGdprSubject(Request $request, string $athleteId, GdprSubjectActionService $actions): RedirectResponse
+    {
+        $athlete = $this->gdprAthlete($request, $athleteId);
+        $actions->erase($athlete, $request->user());
+
+        return $this->backTab('amka', 'Τα προσωπικά δεδομένα του αθλητή ανωνυμοποιήθηκαν.');
+    }
+
+    public function applyGdprRetention(Request $request, GdprSubjectActionService $actions): RedirectResponse
+    {
+        $club = $this->clubModel($request);
+        $this->assertCanManageGdpr($request, $club);
+        $settings = $this->settingsFor($club);
+        $result = $actions->applySensitiveRetention($settings, $club->id, $request->user());
+
+        return $this->backTab(
+            'amka',
+            'Καθαρίστηκαν ευαίσθητα πεδία σε '.$result['cleaned'].' ανενεργούς αθλητές (όριο: '.$result['cutoff'].').',
+        );
+    }
+
+    public function applyFullGdprRetention(Request $request, GdprSubjectActionService $actions): RedirectResponse
+    {
+        $club = $this->clubModel($request);
+        $this->assertCanManageGdpr($request, $club);
+        $settings = $this->settingsFor($club);
+        $result = $actions->applyFullRetention($settings, $club->id, $request->user());
+
+        return $this->backTab(
+            'amka',
+            'Retention: αθλητές '.$result['cleanedAthletes'].', φωτο '.$result['removedPhotos'].', logs '.$result['prunedLogs'].'.',
+        );
+    }
+
+    public function clearAmkaLogs(Request $request, GdprSubjectActionService $actions): RedirectResponse
+    {
+        $club = $this->clubModel($request);
+        $this->assertCanManageGdpr($request, $club);
+        $deleted = $actions->clearAmkaLogs($club->id, $request->user());
+
+        return $this->backTab('amka', 'Διαγράφηκαν '.$deleted.' καταγραφές.');
+    }
+
+    public function toggleCatalogSport(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'name' => 'required|string|max:120',
+            'active' => 'required|boolean',
+        ]);
+
+        $clubId = $this->clubId($request);
+        $canonical = SportsCatalog::resolveName($data['name']) ?? $data['name'];
+        $sport = Sport::query()->withoutGlobalScopes()
+            ->where('club_id', $clubId)
+            ->get()
+            ->first(function (Sport $item) use ($canonical) {
+                return SportsCatalog::resolveName($item->name) === $canonical
+                    || mb_strtolower($item->name) === mb_strtolower($canonical);
+            });
+
+        $active = filter_var($data['active'], FILTER_VALIDATE_BOOLEAN);
+        if (! $sport) {
+            Sport::query()->withoutGlobalScopes()->create([
+                'id' => (string) Str::uuid(),
+                'club_id' => $clubId,
+                'name' => $canonical,
+                'meta' => [
+                    'category' => SportsCatalog::categoryFor($canonical),
+                    'active' => $active,
+                ],
+            ]);
+        } else {
+            $meta = is_array($sport->meta) ? $sport->meta : [];
+            $meta['active'] = $active;
+            $meta['category'] = $meta['category'] ?? SportsCatalog::categoryFor($canonical);
+            $sport->forceFill(['meta' => $meta])->save();
+        }
+
+        return $this->backTab('sports', $active ? 'Το άθλημα ενεργοποιήθηκε.' : 'Το άθλημα απενεργοποιήθηκε.');
     }
 
     public function storeUser(Request $request): RedirectResponse
@@ -769,15 +921,39 @@ class SettingsController extends Controller
 
     public function storeSport(Request $request): RedirectResponse
     {
-        $data = $request->validate(['name' => 'required|string|max:120']);
+        $data = $request->validate([
+            'name' => 'required|string|max:120',
+            'category' => 'nullable|string|max:80',
+            'active' => 'nullable',
+        ]);
 
         Sport::query()->withoutGlobalScopes()->create([
             'id' => (string) Str::uuid(),
             'club_id' => $this->clubId($request),
             'name' => $data['name'],
+            'meta' => [
+                'category' => $data['category'] ?? '',
+                'active' => filter_var($data['active'] ?? true, FILTER_VALIDATE_BOOLEAN),
+            ],
         ]);
 
         return $this->backTab('sports', 'Το άθλημα προστέθηκε.');
+    }
+
+    public function updateSport(Request $request, string $id): RedirectResponse
+    {
+        $sport = $this->clubQuery(Sport::class, $request)->findOrFail($id);
+        $data = $request->validate([
+            'name' => 'required|string|max:120',
+            'category' => 'nullable|string|max:80',
+            'active' => 'nullable',
+        ]);
+        $meta = is_array($sport->meta) ? $sport->meta : [];
+        $meta['category'] = $data['category'] ?? ($meta['category'] ?? '');
+        $meta['active'] = filter_var($data['active'] ?? ($meta['active'] ?? true), FILTER_VALIDATE_BOOLEAN);
+        $sport->fill(['name' => $data['name'], 'meta' => $meta])->save();
+
+        return $this->backTab('sports', 'Το άθλημα ενημερώθηκε.');
     }
 
     public function destroySport(Request $request, string $id): RedirectResponse
@@ -793,6 +969,10 @@ class SettingsController extends Controller
             'name' => 'required|string|max:160',
             'address' => 'nullable|string|max:255',
             'is_rentable' => 'boolean',
+            'active' => 'nullable',
+            'sports' => 'nullable|string|max:255',
+            'hours_layout' => 'nullable|string|max:80',
+            'sort_order' => 'nullable|integer|min:0',
         ]);
 
         Facility::query()->withoutGlobalScopes()->create([
@@ -801,9 +981,42 @@ class SettingsController extends Controller
             'name' => $data['name'],
             'address' => $data['address'] ?? null,
             'is_rentable' => filter_var($data['is_rentable'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            'meta' => [
+                'active' => filter_var($data['active'] ?? true, FILTER_VALIDATE_BOOLEAN),
+                'sports' => $data['sports'] ?? '',
+                'hours_layout' => $data['hours_layout'] ?? '',
+                'sort_order' => (int) ($data['sort_order'] ?? 0),
+            ],
         ]);
 
         return $this->backTab('facilities', 'Η εγκατάσταση προστέθηκε.');
+    }
+
+    public function updateFacility(Request $request, string $id): RedirectResponse
+    {
+        $facility = $this->clubQuery(Facility::class, $request)->findOrFail($id);
+        $data = $request->validate([
+            'name' => 'required|string|max:160',
+            'address' => 'nullable|string|max:255',
+            'is_rentable' => 'boolean',
+            'active' => 'nullable',
+            'sports' => 'nullable|string|max:255',
+            'hours_layout' => 'nullable|string|max:80',
+            'sort_order' => 'nullable|integer|min:0',
+        ]);
+        $meta = is_array($facility->meta) ? $facility->meta : [];
+        $meta['active'] = filter_var($data['active'] ?? ($meta['active'] ?? true), FILTER_VALIDATE_BOOLEAN);
+        $meta['sports'] = $data['sports'] ?? ($meta['sports'] ?? '');
+        $meta['hours_layout'] = $data['hours_layout'] ?? ($meta['hours_layout'] ?? '');
+        $meta['sort_order'] = (int) ($data['sort_order'] ?? ($meta['sort_order'] ?? 0));
+        $facility->fill([
+            'name' => $data['name'],
+            'address' => $data['address'] ?? $facility->address,
+            'is_rentable' => filter_var($data['is_rentable'] ?? $facility->is_rentable, FILTER_VALIDATE_BOOLEAN),
+            'meta' => $meta,
+        ])->save();
+
+        return $this->backTab('facilities', 'Η εγκατάσταση ενημερώθηκε.');
     }
 
     public function destroyFacility(Request $request, string $id): RedirectResponse
@@ -904,6 +1117,28 @@ class SettingsController extends Controller
         ]);
 
         return $this->backTab('associations', 'Το σωματείο προστέθηκε.');
+    }
+
+    public function updateAssociation(Request $request, string $id): RedirectResponse
+    {
+        $row = $this->clubQuery(Association::class, $request)->findOrFail($id);
+        $data = $request->validate([
+            'name' => 'required|string|max:160',
+            'city' => 'nullable|string|max:120',
+            'phone' => 'nullable|string|max:40',
+            'email' => 'nullable|email|max:160',
+            'address' => 'nullable|string|max:255',
+            'active' => 'nullable',
+        ]);
+        $meta = is_array($row->meta) ? $row->meta : [];
+        $meta['city'] = $data['city'] ?? ($meta['city'] ?? '');
+        $meta['phone'] = $data['phone'] ?? ($meta['phone'] ?? '');
+        $meta['email'] = $data['email'] ?? ($meta['email'] ?? '');
+        $meta['address'] = $data['address'] ?? ($meta['address'] ?? '');
+        $meta['active'] = filter_var($data['active'] ?? ($meta['active'] ?? true), FILTER_VALIDATE_BOOLEAN);
+        $row->fill(['name' => $data['name'], 'meta' => $meta])->save();
+
+        return $this->backTab('associations', 'Το σωματείο ενημερώθηκε.');
     }
 
     public function destroyAssociation(Request $request, string $id): RedirectResponse
@@ -1025,6 +1260,32 @@ class SettingsController extends Controller
         abort_unless($club instanceof Club, 403);
 
         return $club;
+    }
+
+    private function gdprAthlete(Request $request, string $athleteId): Athlete
+    {
+        $club = $this->clubModel($request);
+        $this->assertCanManageGdpr($request, $club);
+
+        return Athlete::query()->withoutGlobalScopes()
+            ->where('club_id', $club->id)
+            ->whereKey($athleteId)
+            ->firstOrFail();
+    }
+
+    private function rememberSmtpSend(ClubSetting $settings, string $to, bool $ok, string $detail): void
+    {
+        $profile = $settings->profile ?? [];
+        $log = array_values($profile['smtp_send_log'] ?? []);
+        array_unshift($log, [
+            'at' => now()->toIso8601String(),
+            'to' => $to,
+            'ok' => $ok,
+            'detail' => $detail,
+        ]);
+        $profile['smtp_send_log'] = array_slice($log, 0, 50);
+        $settings->profile = $profile;
+        $settings->save();
     }
 
     private function assertCanManageGdpr(Request $request, Club $club): void

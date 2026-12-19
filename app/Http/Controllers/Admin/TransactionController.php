@@ -293,8 +293,10 @@ class TransactionController extends Controller
             'amount' => 'required|numeric|min:0.01',
             'day' => 'nullable|integer|min:1|max:31',
             'month' => 'nullable|integer|min:1|max:12',
+            'months' => 'nullable|array',
+            'months.*' => 'integer|min:1|max:12',
             'year' => 'nullable|integer|min:2000|max:2100',
-            'payment_method' => 'nullable|in:cash,card,transfer,online,other',
+            'payment_method' => 'nullable|in:cash,card,transfer,online,other,pos,viva,eurobank,stripe',
             'receipt_series' => 'nullable|string|max:40',
             'receipt_number' => 'nullable|string|max:64',
             'comments' => 'nullable|string|max:2000',
@@ -354,18 +356,40 @@ class TransactionController extends Controller
             $redirect['athlete_id'] = $athlete->id;
         }
 
-        AthleteTransaction::query()->withoutGlobalScopes()->create($payload);
+        $months = array_values(array_unique(array_map('intval', $data['months'] ?? [$month])));
+        if ($months === []) {
+            $months = [$month];
+        }
 
-        if ($isPayment && $receiptSeriesName !== '' && $receiptSeq !== null) {
+        $seq = $receiptSeq;
+        foreach ($months as $index => $targetMonth) {
+            $created = Carbon::createSafe($year, $targetMonth, min($day, Carbon::create($year, $targetMonth, 1)->daysInMonth), 12, 0, 0)
+                ?: now();
+            $rowPayload = $payload;
+            $rowPayload['id'] = $index === 0 ? $payload['id'] : (string) Str::uuid();
+            $rowPayload['month'] = $targetMonth;
+            $rowPayload['created_at'] = $created;
+            $rowPayload['updated_at'] = $created;
+            if ($isPayment && $seq !== null) {
+                $rowPayload['receipt_seq'] = $seq;
+                $rowPayload['receipt_number'] = (string) $seq;
+            }
+            AthleteTransaction::query()->withoutGlobalScopes()->create($rowPayload);
+            if ($isPayment && $seq !== null) {
+                $seq++;
+            }
+        }
+
+        if ($isPayment && $receiptSeriesName !== '' && $seq !== null) {
             $seriesRow = ReceiptSeries::query()->withoutGlobalScopes()
                 ->where('club_id', $clubId)
                 ->where('series', $receiptSeriesName)
                 ->where('is_active', true)
                 ->first();
 
-            if ($seriesRow && (int) $seriesRow->next_number <= $receiptSeq) {
+            if ($seriesRow && (int) $seriesRow->next_number < $seq) {
                 $seriesRow->update([
-                    'next_number' => $receiptSeq + 1,
+                    'next_number' => $seq,
                 ]);
             }
         }
@@ -382,7 +406,7 @@ class TransactionController extends Controller
             'amount' => 'required|numeric|min:0.01',
             'month' => 'nullable|integer|min:1|max:12',
             'year' => 'nullable|integer|min:2000|max:2100',
-            'payment_method' => 'nullable|in:cash,card,transfer,online,other',
+            'payment_method' => 'nullable|in:cash,card,transfer,online,other,pos,viva,eurobank,stripe',
             'receipt_number' => 'nullable|string|max:64',
             'comments' => 'nullable|string|max:2000',
         ]);

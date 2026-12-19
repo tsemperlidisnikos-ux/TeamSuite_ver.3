@@ -184,8 +184,10 @@ function BookingsTable({
     onCollect,
     onCancel,
     onDelete,
+    onReceipt,
+    onEdit,
 }) {
-    const showActions = allowActions || canDelete;
+    const showActions = allowActions || canDelete || Boolean(onReceipt) || Boolean(onEdit);
 
     return (
         <div className="overflow-x-auto rounded-lg border border-ts-border">
@@ -256,6 +258,24 @@ function BookingsTable({
                                                         Είσπραξη
                                                     </button>
                                                 )}
+                                            {isRentalBookingCollected(row) && Number(row.amount) > 0 ? (
+                                                <button
+                                                    type="button"
+                                                    className={btnSecondary}
+                                                    onClick={() => onReceipt?.(row)}
+                                                >
+                                                    Απόδειξη
+                                                </button>
+                                            ) : null}
+                                            {row.status !== 'pending_payment' ? (
+                                                <button
+                                                    type="button"
+                                                    className={btnSecondary}
+                                                    onClick={() => onEdit?.(row)}
+                                                >
+                                                    Επεξεργασία
+                                                </button>
+                                            ) : null}
                                             {allowActions ? (
                                                 <button
                                                     type="button"
@@ -325,6 +345,8 @@ export default function Index({
     const [customerPhone, setCustomerPhone] = useState('');
     const [customerEmail, setCustomerEmail] = useState('');
     const [bookingNotes, setBookingNotes] = useState('');
+    const [editBooking, setEditBooking] = useState(null);
+    const [receiptBooking, setReceiptBooking] = useState(null);
     const [specialDiscount, setSpecialDiscount] = useState('');
     const [paidNow, setPaidNow] = useState(false);
     const [paidNowMethod, setPaidNowMethod] = useState('cash');
@@ -696,14 +718,46 @@ export default function Index({
                                 rel="noreferrer"
                                 className={btnSecondary}
                             >
-                                Προεπισκόπηση
+                                Άνοιγμα
                             </a>
                         ) : (
                             <button type="button" className={btnSecondary} disabled>
-                                Προεπισκόπηση
+                                Άνοιγμα
                             </button>
                         )}
                     </div>
+                    {currentClub?.slug ? (
+                        <div className="flex flex-wrap items-start gap-4">
+                            <img
+                                src={`https://api.qrserver.com/v1/create-qr-code/?size=280x280&margin=10&data=${encodeURIComponent(publicUrl)}`}
+                                alt={`QR ενοικίασης ${currentClub?.name || ''}`}
+                                className="h-32 w-32 rounded-md border border-ts-border bg-white p-2"
+                            />
+                            <button
+                                type="button"
+                                className={btnSecondary}
+                                onClick={async () => {
+                                    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=280x280&margin=10&data=${encodeURIComponent(publicUrl)}`;
+                                    try {
+                                        const response = await fetch(qrUrl);
+                                        const blob = await response.blob();
+                                        const objectUrl = URL.createObjectURL(blob);
+                                        const anchor = document.createElement('a');
+                                        anchor.href = objectUrl;
+                                        anchor.download = `rent-${currentClub.slug}-qr.png`;
+                                        document.body.appendChild(anchor);
+                                        anchor.click();
+                                        anchor.remove();
+                                        URL.revokeObjectURL(objectUrl);
+                                    } catch {
+                                        window.open(qrUrl, '_blank', 'noopener,noreferrer');
+                                    }
+                                }}
+                            >
+                                Λήψη PNG
+                            </button>
+                        </div>
+                    ) : null}
                     {showRentEmbed ? (
                         <div className="space-y-2 rounded-lg border border-ts-border bg-ts-bg p-3">
                             <h3 className="text-sm font-semibold text-ts-fg">
@@ -1439,6 +1493,8 @@ export default function Index({
                                 }}
                                 onCancel={cancelBooking}
                                 onDelete={deleteBooking}
+                                onReceipt={setReceiptBooking}
+                                onEdit={setEditBooking}
                             />
                         </div>
 
@@ -1452,9 +1508,80 @@ export default function Index({
                                 allowActions={false}
                                 canDelete={canDeleteBookings}
                                 onDelete={deleteBooking}
+                                onReceipt={setReceiptBooking}
+                                onEdit={setEditBooking}
                             />
                         </div>
                     </div>
+
+                    {editBooking && (
+                        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+                            <form
+                                className="w-full max-w-md space-y-3 rounded-lg border border-ts-border bg-ts-surface p-4 shadow-xl"
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    const data = new FormData(e.currentTarget);
+                                    router.patch(route('admin.rentals.booking.update', editBooking.id), {
+                                        customer_last_name: data.get('customer_last_name'),
+                                        customer_first_name: data.get('customer_first_name'),
+                                        customer_phone: data.get('customer_phone'),
+                                        date: data.get('date'),
+                                        start_time: data.get('start_time'),
+                                        end_time: data.get('end_time'),
+                                        amount: data.get('amount'),
+                                        notes: data.get('notes'),
+                                    }, {
+                                        preserveScroll: true,
+                                        onSuccess: () => setEditBooking(null),
+                                    });
+                                }}
+                            >
+                                <h4 className="text-base font-semibold text-ts-fg">Επεξεργασία κράτησης</h4>
+                                <input name="customer_last_name" className="w-full rounded-md border border-ts-border px-2 py-1.5 text-sm" defaultValue={(editBooking.customerName || '').split(' ')[0] || ''} placeholder="Επώνυμο" />
+                                <input name="customer_first_name" className="w-full rounded-md border border-ts-border px-2 py-1.5 text-sm" defaultValue={(editBooking.customerName || '').split(' ').slice(1).join(' ')} placeholder="Όνομα" />
+                                <input name="customer_phone" className="w-full rounded-md border border-ts-border px-2 py-1.5 text-sm" defaultValue={editBooking.customerPhone || ''} placeholder="Τηλέφωνο" />
+                                <input name="date" type="date" className="w-full rounded-md border border-ts-border px-2 py-1.5 text-sm" defaultValue={editBooking.date || ''} />
+                                <div className="grid grid-cols-2 gap-2">
+                                    <input name="start_time" type="time" className="rounded-md border border-ts-border px-2 py-1.5 text-sm" defaultValue={editBooking.startTime || ''} />
+                                    <input name="end_time" type="time" className="rounded-md border border-ts-border px-2 py-1.5 text-sm" defaultValue={editBooking.endTime || ''} />
+                                </div>
+                                <input name="amount" type="number" step="0.01" className="w-full rounded-md border border-ts-border px-2 py-1.5 text-sm" defaultValue={editBooking.amount || ''} />
+                                <textarea name="notes" className="w-full rounded-md border border-ts-border px-2 py-1.5 text-sm" defaultValue={editBooking.notes || ''} />
+                                <div className="flex justify-end gap-2">
+                                    <button type="button" className={btnSecondary} onClick={() => setEditBooking(null)}>
+                                        Άκυρο
+                                    </button>
+                                    <button type="submit" className={btnPrimary}>
+                                        Αποθήκευση
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    )}
+
+                    {receiptBooking && (
+                        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+                            <div className="w-full max-w-md rounded-lg border border-ts-border bg-ts-surface p-4 shadow-xl">
+                                <h4 className="mb-2 text-base font-semibold text-ts-fg">Απόδειξη</h4>
+                                <p className="text-sm text-ts-fg">
+                                    {receiptBooking.customerName} · {formatBookingDate(receiptBooking.date)}{' '}
+                                    {receiptBooking.startTime}–{receiptBooking.endTime}
+                                </p>
+                                <p className="mt-2 text-sm text-ts-muted">
+                                    {formatCurrency(receiptBooking.amount)} ·{' '}
+                                    {paymentMethodLabel(receiptBooking.paymentMethod) || '—'}
+                                </p>
+                                <div className="mt-4 flex justify-end gap-2">
+                                    <button type="button" className={btnSecondary} onClick={() => setReceiptBooking(null)}>
+                                        Κλείσιμο
+                                    </button>
+                                    <button type="button" className={btnPrimary} onClick={() => window.print()}>
+                                        Εκτύπωση
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
 
                     {collectBooking && (
                         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">

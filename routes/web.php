@@ -113,6 +113,8 @@ Route::middleware(['auth', 'verified', 'club', 'club.module'])->group(function (
     Route::post('/admin/fees/bulk-charge', [FeeController::class, 'bulkCharge'])->name('admin.fees.bulk-charge');
     Route::post('/admin/fees/generate-from-templates', [FeeController::class, 'generateFromTemplates'])->name('admin.fees.generate-from-templates');
     Route::post('/admin/fees/remind-debts', [FeeController::class, 'remindDebts'])->name('admin.fees.remind-debts');
+    Route::post('/admin/fees/templates/fix-inactive', [FeeController::class, 'fixInactiveTemplates'])->name('admin.fees.templates.fix-inactive');
+    Route::post('/admin/fees/viva/{athleteId}', [FeeController::class, 'requestViva'])->name('admin.fees.viva');
 
     // Announcements with audience
     Route::get('/admin/announcements', [AnnouncementController::class, 'index'])->name('admin.announcements.index');
@@ -150,10 +152,22 @@ Route::middleware(['auth', 'verified', 'club', 'club.module'])->group(function (
         ->name('admin.trainings.remind-tomorrow');
     Route::post('/admin/trainings/bulk', [TrainingController::class, 'bulkUpdate'])
         ->name('admin.trainings.bulk');
+    Route::post('/admin/trainings/bulk-delete', [TrainingController::class, 'bulkDestroy'])
+        ->name('admin.trainings.bulk-delete');
     Route::post('/admin/trainings/recurring', [TrainingController::class, 'createRecurring'])
         ->name('admin.trainings.recurring');
     Route::post('/admin/schedule/generate-trainings', [ScheduleController::class, 'generateTrainings'])
         ->name('admin.schedule.generate-trainings');
+    Route::post('/admin/warehouse/movements', [WarehouseController::class, 'storeMovement'])
+        ->name('admin.warehouse.movements.store');
+    Route::post('/admin/warehouse/import', [WarehouseController::class, 'importCsv'])
+        ->name('admin.warehouse.import');
+    Route::get('/admin/warehouse/export', [WarehouseController::class, 'exportCsv'])
+        ->name('admin.warehouse.export');
+    Route::post('/admin/partners/{id}/offers', [PartnerController::class, 'storeOffer'])
+        ->name('admin.partners.offers.store');
+    Route::post('/admin/partners/{id}/favorite', [PartnerController::class, 'toggleFavorite'])
+        ->name('admin.partners.favorite');
     Route::post('/admin/coaches/bulk', [CoachController::class, 'bulkUpdate'])
         ->name('admin.coaches.bulk');
     Route::post('/admin/staff/bulk', [StaffMemberController::class, 'bulkUpdate'])
@@ -168,6 +182,8 @@ Route::middleware(['auth', 'verified', 'club', 'club.module'])->group(function (
         ->name('admin.rentals.collect');
     Route::post('/admin/rentals/{id}/cancel', [RentalController::class, 'cancel'])
         ->name('admin.rentals.cancel');
+    Route::patch('/admin/rentals/{id}/booking', [RentalController::class, 'updateBooking'])
+        ->name('admin.rentals.booking.update');
 
     foreach ($resources as $name => $controller) {
         Route::get("/admin/{$name}", [$controller, 'index'])->name("admin.{$name}.index");
@@ -185,9 +201,15 @@ Route::middleware(['auth', 'verified', 'club', 'club.module'])->group(function (
 
     Route::get('/admin/finance', [FinanceController::class, 'index'])->name('admin.finance.index');
     Route::post('/admin/finance/revenues', [FinanceController::class, 'storeRevenue'])->name('admin.finance.revenues.store');
+    Route::patch('/admin/finance/revenues/{id}', [FinanceController::class, 'updateRevenue'])->name('admin.finance.revenues.update');
+    Route::delete('/admin/finance/revenues/{id}', [FinanceController::class, 'destroyRevenue'])->name('admin.finance.revenues.destroy');
     Route::post('/admin/finance/expenses', [FinanceController::class, 'storeExpense'])->name('admin.finance.expenses.store');
+    Route::patch('/admin/finance/expenses/{id}', [FinanceController::class, 'updateExpense'])->name('admin.finance.expenses.update');
+    Route::delete('/admin/finance/expenses/{id}', [FinanceController::class, 'destroyExpense'])->name('admin.finance.expenses.destroy');
     Route::post('/admin/finance/accounts', [FinanceController::class, 'storeCashAccount'])->name('admin.finance.accounts.store');
+    Route::delete('/admin/finance/accounts/{id}', [FinanceController::class, 'destroyCashAccount'])->name('admin.finance.accounts.destroy');
     Route::post('/admin/finance/close-month', [FinanceController::class, 'closeMonth'])->name('admin.finance.close-month');
+    Route::post('/admin/finance/reopen-month', [FinanceController::class, 'reopenMonth'])->name('admin.finance.reopen-month');
     Route::post('/admin/finance/budget', [FinanceController::class, 'storeBudgetLine'])->name('admin.finance.budget.store');
     Route::patch('/admin/finance/budget/{id}', [FinanceController::class, 'updateBudgetLine'])->name('admin.finance.budget.update');
     Route::delete('/admin/finance/budget/{id}', [FinanceController::class, 'destroyBudgetLine'])->name('admin.finance.budget.destroy');
@@ -195,6 +217,8 @@ Route::middleware(['auth', 'verified', 'club', 'club.module'])->group(function (
     Route::get('/admin/finance/balance/export', [FinanceController::class, 'exportBalance'])->name('admin.finance.balance.export');
 
     Route::get('/admin/prints', [PrintController::class, 'index'])->name('admin.prints.index');
+    Route::delete('/admin/prints/applications/{id}', [PrintController::class, 'destroyApplication'])->name('admin.prints.applications.destroy');
+    Route::post('/admin/prints/applications/delete-all', [PrintController::class, 'destroyAllApplications'])->name('admin.prints.applications.destroy-all');
 
     Route::get('/admin/setup/wizard', [ClubSetupController::class, 'index'])->name('admin.setup.wizard');
     Route::post('/admin/setup/wizard', [ClubSetupController::class, 'update'])->name('admin.setup.wizard.update');
@@ -204,20 +228,31 @@ Route::middleware(['auth', 'verified', 'club', 'club.module'])->group(function (
     Route::post('/admin/settings/email', [SettingsController::class, 'updateEmail'])->name('admin.settings.email.update');
     Route::post('/admin/settings/email/test', [SettingsController::class, 'testEmail'])->name('admin.settings.email.test');
     Route::post('/admin/settings/sms', [SettingsController::class, 'updateSms'])->name('admin.settings.sms.update');
+    Route::post('/admin/settings/sms/test', [SettingsController::class, 'testSms'])->name('admin.settings.sms.test');
     Route::post('/admin/settings/payments', [SettingsController::class, 'updatePayments'])->name('admin.settings.payments.update');
     Route::post('/admin/settings/public-registration', [SettingsController::class, 'updatePublicRegistration'])->name('admin.settings.public.update');
     Route::post('/admin/settings/terms', [SettingsController::class, 'updateTerms'])->name('admin.settings.terms.update');
     Route::post('/admin/settings/gdpr', [SettingsController::class, 'updateGdpr'])->name('admin.settings.gdpr.update');
     Route::get('/admin/settings/gdpr/dsar/{athleteId}', [SettingsController::class, 'exportDsar'])->name('admin.settings.gdpr.dsar');
     Route::post('/admin/settings/gdpr/retention', [SettingsController::class, 'runGdprRetention'])->name('admin.settings.gdpr.retention');
+    Route::post('/admin/settings/gdpr/dpa', [SettingsController::class, 'acceptDpa'])->name('admin.settings.gdpr.dpa');
+    Route::post('/admin/settings/gdpr/retention-months', [SettingsController::class, 'saveGdprRetention'])->name('admin.settings.gdpr.retention-months');
+    Route::post('/admin/settings/gdpr/consent/{athleteId}', [SettingsController::class, 'revokeGdprConsent'])->name('admin.settings.gdpr.consent');
+    Route::post('/admin/settings/gdpr/erase/{athleteId}', [SettingsController::class, 'eraseGdprSubject'])->name('admin.settings.gdpr.erase');
+    Route::post('/admin/settings/gdpr/retention-apply', [SettingsController::class, 'applyGdprRetention'])->name('admin.settings.gdpr.retention-apply');
+    Route::post('/admin/settings/gdpr/retention-full', [SettingsController::class, 'applyFullGdprRetention'])->name('admin.settings.gdpr.retention-full');
+    Route::delete('/admin/settings/gdpr/amka-logs', [SettingsController::class, 'clearAmkaLogs'])->name('admin.settings.gdpr.amka-logs');
+    Route::post('/admin/settings/sports/catalog', [SettingsController::class, 'toggleCatalogSport'])->name('admin.settings.sports.catalog');
 
     Route::post('/admin/settings/users', [SettingsController::class, 'storeUser'])->name('admin.settings.users.store');
     Route::patch('/admin/settings/users/{id}', [SettingsController::class, 'updateUser'])->name('admin.settings.users.update');
     Route::delete('/admin/settings/users/{id}', [SettingsController::class, 'destroyUser'])->name('admin.settings.users.destroy');
 
     Route::post('/admin/settings/sports', [SettingsController::class, 'storeSport'])->name('admin.settings.sports.store');
+    Route::patch('/admin/settings/sports/{id}', [SettingsController::class, 'updateSport'])->name('admin.settings.sports.update');
     Route::delete('/admin/settings/sports/{id}', [SettingsController::class, 'destroySport'])->name('admin.settings.sports.destroy');
     Route::post('/admin/settings/facilities', [SettingsController::class, 'storeFacility'])->name('admin.settings.facilities.store');
+    Route::patch('/admin/settings/facilities/{id}', [SettingsController::class, 'updateFacility'])->name('admin.settings.facilities.update');
     Route::delete('/admin/settings/facilities/{id}', [SettingsController::class, 'destroyFacility'])->name('admin.settings.facilities.destroy');
     Route::post('/admin/settings/seasons', [SettingsController::class, 'storeSeason'])->name('admin.settings.seasons.store');
     Route::patch('/admin/settings/seasons/{id}', [SettingsController::class, 'updateSeason'])->name('admin.settings.seasons.update');
@@ -226,6 +261,7 @@ Route::middleware(['auth', 'verified', 'club', 'club.module'])->group(function (
     Route::post('/admin/settings/seasons/rollover', [SeasonRolloverController::class, 'store'])->name('admin.settings.seasons.rollover.store');
 
     Route::post('/admin/settings/associations', [SettingsController::class, 'storeAssociation'])->name('admin.settings.associations.store');
+    Route::patch('/admin/settings/associations/{id}', [SettingsController::class, 'updateAssociation'])->name('admin.settings.associations.update');
     Route::delete('/admin/settings/associations/{id}', [SettingsController::class, 'destroyAssociation'])->name('admin.settings.associations.destroy');
     Route::post('/admin/settings/sizes', [SettingsController::class, 'updateSizeChart'])->name('admin.settings.sizes.update');
     Route::post('/admin/settings/clothing', [SettingsController::class, 'storeClothing'])->name('admin.settings.clothing.store');
@@ -244,6 +280,7 @@ Route::middleware(['auth', 'verified', 'club', 'club.module'])->group(function (
     Route::post('/admin/settings/backup/preview', [BackupRestoreController::class, 'preview'])->name('admin.settings.backup.preview');
     Route::post('/admin/settings/backup/restore', [BackupRestoreController::class, 'restore'])->name('admin.settings.backup.restore');
     Route::post('/admin/settings/backup/confirm', [BackupRestoreController::class, 'restore'])->name('admin.settings.backup.confirm');
+    Route::post('/admin/settings/backup/schedule', [BackupRestoreController::class, 'updateSchedule'])->name('admin.settings.backup.schedule');
 
     Route::get('/admin/activity', [ClubActivityController::class, 'index'])->name('admin.activity.index');
     Route::get('/admin/activity/export', [ClubActivityController::class, 'export'])->name('admin.activity.export');

@@ -439,6 +439,8 @@ class FinancePageMetrics
                 'sport' => (string) ($meta['sport'] ?? ''),
                 'period' => $period,
                 'amount' => (float) $revenue->amount,
+                'source' => 'revenue',
+                'rawDescription' => (string) ($revenue->description ?: $revSub),
             ];
         }
 
@@ -483,6 +485,8 @@ class FinancePageMetrics
                     'sport' => (string) (($meta['sport'] ?? $meta['sports'][0] ?? '') ?: ''),
                     'period' => sprintf('%02d-%04d', (int) $payment->month, (int) $payment->year),
                     'amount' => (float) $payment->amount,
+                    'source' => 'payment',
+                    'rawDescription' => $label,
                 ];
             }
         }
@@ -524,6 +528,8 @@ class FinancePageMetrics
                 'sport' => (string) ($meta['sport'] ?? ''),
                 'className' => (string) ($meta['className'] ?? $meta['class_name'] ?? ''),
                 'amount' => (float) $expense->amount,
+                'source' => 'expense',
+                'rawDescription' => (string) ($expense->description ?: $expSub),
             ];
         }
 

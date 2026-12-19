@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Models\AcademyClass;
+use App\Models\Facility;
+use App\Models\Sport;
 use App\Models\Training;
 use App\Services\Trainings\MissingAttendanceTrainings;
 use App\Support\CoachClassScope;
@@ -56,9 +58,35 @@ class TrainingController extends ClubResourceController
         $allowedClassIds = CoachClassScope::classIdsForRequest($request);
         $missing = $this->missingAttendance->forClub($clubId, $allowedClassIds);
 
+        $classesQuery = AcademyClass::query()->withoutGlobalScopes()
+            ->where('club_id', $clubId)
+            ->orderBy('name');
+        if (is_array($allowedClassIds)) {
+            $classesQuery->whereIn('id', $allowedClassIds === [] ? ['00000000-0000-0000-0000-000000000000'] : $allowedClassIds);
+        }
+
         return $response->with([
             'missingAttendance' => array_slice($missing, 0, 50),
             'missingAttendanceCount' => count($missing),
+            'classes' => $classesQuery->get(['id', 'name', 'sport', 'meta'])->map(function (AcademyClass $class) {
+                $meta = is_array($class->meta) ? $class->meta : [];
+
+                return [
+                    'id' => $class->id,
+                    'name' => $class->name,
+                    'sport' => $class->sport,
+                    'attendance_required' => ($meta['attendance_required'] ?? true) !== false,
+                ];
+            })->values(),
+            'sports' => Sport::query()->withoutGlobalScopes()
+                ->where('club_id', $clubId)
+                ->orderBy('name')
+                ->pluck('name')
+                ->values(),
+            'facilities' => Facility::query()->withoutGlobalScopes()
+                ->where('club_id', $clubId)
+                ->orderBy('name')
+                ->get(['id', 'name']),
         ]);
     }
 
@@ -85,7 +113,41 @@ class TrainingController extends ClubResourceController
             }
         }
 
+        $starts = $row['starts_at'] ?? null;
+        $ends = $row['ends_at'] ?? null;
+        $startsDt = is_string($starts) ? Carbon::parse($starts) : null;
+        $endsDt = is_string($ends) ? Carbon::parse($ends) : null;
+        $row['date'] = $startsDt?->toDateString();
+        $row['start_time'] = $startsDt?->format('H:i') ?? '—';
+        $row['end_time'] = $endsDt?->format('H:i') ?? '—';
+        $meta = is_array($row['meta'] ?? null) ? $row['meta'] : [];
+        $row['attendance_required'] = ($meta['attendance_required'] ?? true) !== false;
+        $row['facility_id'] = $row['facility_id'] ?? null;
+
         return $row;
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $payload = $this->validatedTraining($request);
+        $this->clubResourceStore($request, Training::class, $payload);
+        $this->syncClassAttendance($request, $payload);
+
+        return $this->redirectToIndex('admin.trainings', 'Η προπόνηση δημιουργήθηκε.');
+    }
+
+    public function update(Request $request, string $id): RedirectResponse
+    {
+        $payload = $this->validatedTraining($request, false);
+        if (isset($payload['meta'])) {
+            $record = $this->clubQuery(Training::class, $request)->findOrFail($id);
+            $existing = is_array($record->meta) ? $record->meta : [];
+            $payload['meta'] = array_merge($existing, $payload['meta']);
+        }
+        $this->clubResourceUpdate($request, Training::class, $id, $payload);
+        $this->syncClassAttendance($request, $payload);
+
+        return $this->redirectToIndex('admin.trainings', 'Η προπόνηση ενημερώθηκε.');
     }
 
     public function remindTomorrow(Request $request): RedirectResponse
@@ -111,14 +173,53 @@ class TrainingController extends ClubResourceController
         $data = $request->validate([
             'ids' => ['required', 'array', 'min:1'],
             'ids.*' => ['uuid'],
-            'status' => ['required', 'in:scheduled,done,cancelled'],
+            'status' => ['nullable', 'in:scheduled,done,cancelled'],
+            'start_time' => ['nullable', 'date_format:H:i'],
+            'end_time' => ['nullable', 'date_format:H:i'],
+            'location' => ['nullable', 'string', 'max:160'],
+            'facility_id' => ['nullable', 'uuid'],
         ]);
 
-        $updated = $this->clubQuery(Training::class, $request)
+        $trainings = $this->clubQuery(Training::class, $request)
             ->whereIn('id', $data['ids'])
-            ->update(['status' => $data['status']]);
+            ->get();
+
+        $updated = 0;
+        foreach ($trainings as $training) {
+            if (! empty($data['status'])) {
+                $training->status = $data['status'];
+            }
+            if (! empty($data['start_time']) && $training->starts_at) {
+                $training->starts_at = Carbon::parse($training->starts_at->toDateString().' '.$data['start_time']);
+            }
+            if (! empty($data['end_time']) && $training->starts_at) {
+                $training->ends_at = Carbon::parse($training->starts_at->toDateString().' '.$data['end_time']);
+            }
+            if (array_key_exists('location', $data) && $data['location'] !== null && $data['location'] !== '') {
+                $training->title = $data['location'];
+            }
+            if (! empty($data['facility_id'])) {
+                $training->facility_id = $data['facility_id'];
+            }
+            $training->save();
+            $updated++;
+        }
 
         return back()->with('success', "Ενημερώθηκαν {$updated} προπονήσεις.");
+    }
+
+    public function bulkDestroy(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1'],
+            'ids.*' => ['uuid'],
+        ]);
+
+        $deleted = $this->clubQuery(Training::class, $request)
+            ->whereIn('id', $data['ids'])
+            ->delete();
+
+        return back()->with('success', "Διαγράφηκαν {$deleted} προπονήσεις.");
     }
 
     public function createRecurring(Request $request): RedirectResponse
@@ -126,43 +227,71 @@ class TrainingController extends ClubResourceController
         $data = $request->validate([
             'weekdays' => ['required', 'array', 'min:1'],
             'weekdays.*' => ['integer', 'min:0', 'max:6'],
-            'starts_time' => ['required', 'date_format:H:i'],
+            'starts_time' => ['nullable', 'date_format:H:i'],
             'ends_time' => ['nullable', 'date_format:H:i'],
+            'start_date' => ['nullable', 'date'],
+            'end_date' => ['nullable', 'date'],
             'title' => ['nullable', 'string', 'max:160'],
             'weeks' => ['nullable', 'integer', 'min:1', 'max:12'],
             'notes' => ['nullable', 'string', 'max:2000'],
+            'academy_class_id' => ['nullable', 'uuid'],
+            'sport' => ['nullable', 'string', 'max:120'],
+            'attendance_required' => ['nullable', 'boolean'],
+            'facility_id' => ['nullable', 'uuid'],
+            'weekday_times' => ['nullable', 'array'],
         ]);
 
-        $weeks = (int) ($data['weeks'] ?? 4);
+        $startDate = ! empty($data['start_date']) ? Carbon::parse($data['start_date'])->startOfDay() : now()->startOfDay();
+        $endDate = ! empty($data['end_date'])
+            ? Carbon::parse($data['end_date'])->endOfDay()
+            : $startDate->copy()->addWeeks((int) ($data['weeks'] ?? 4));
         $title = $data['title'] ?: 'Προπόνηση';
         $clubId = $this->clubId($request);
         $created = 0;
         $weekdays = array_map('intval', $data['weekdays']);
+        $defaultStart = $data['starts_time'] ?? '18:00';
+        $defaultEnd = $data['ends_time'] ?? null;
+        $weekdayTimes = is_array($data['weekday_times'] ?? null) ? $data['weekday_times'] : [];
 
-        $cursor = now()->startOfDay();
-        $endHorizon = $cursor->copy()->addWeeks($weeks);
-
-        while ($cursor->lt($endHorizon)) {
+        $cursor = $startDate->copy();
+        while ($cursor->lte($endDate)) {
             if (in_array($cursor->dayOfWeek, $weekdays, true)) {
-                $startsAt = Carbon::parse($cursor->toDateString().' '.$data['starts_time']);
-                $endsAt = ! empty($data['ends_time'])
-                    ? Carbon::parse($cursor->toDateString().' '.$data['ends_time'])
+                $dayTimes = is_array($weekdayTimes[$cursor->dayOfWeek] ?? null)
+                    ? $weekdayTimes[$cursor->dayOfWeek]
+                    : [];
+                $startTime = $dayTimes['start_time'] ?? $defaultStart;
+                $endTime = $dayTimes['end_time'] ?? $defaultEnd;
+                $location = $dayTimes['location'] ?? $title;
+                $startsAt = Carbon::parse($cursor->toDateString().' '.$startTime);
+                $endsAt = $endTime
+                    ? Carbon::parse($cursor->toDateString().' '.$endTime)
                     : $startsAt->copy()->addHour()->addMinutes(30);
 
                 $exists = $this->clubQuery(Training::class, $request)
-                    ->where('title', $title)
                     ->where('starts_at', $startsAt)
+                    ->when(
+                        ! empty($data['academy_class_id']),
+                        fn ($q) => $q->where('academy_class_id', $data['academy_class_id']),
+                    )
                     ->exists();
 
                 if (! $exists) {
                     Training::query()->withoutGlobalScopes()->create([
                         'id' => (string) Str::uuid(),
                         'club_id' => $clubId,
-                        'title' => $title,
+                        'academy_class_id' => $data['academy_class_id'] ?? null,
+                        'facility_id' => $data['facility_id'] ?? null,
+                        'title' => $location ?: 'Προπόνηση',
                         'starts_at' => $startsAt,
                         'ends_at' => $endsAt,
                         'notes' => $data['notes'] ?? null,
                         'status' => 'scheduled',
+                        'meta' => [
+                            'sport' => $data['sport'] ?? null,
+                            'attendance_required' => array_key_exists('attendance_required', $data)
+                                ? (bool) $data['attendance_required']
+                                : true,
+                        ],
                     ]);
                     $created++;
                 }
@@ -171,5 +300,91 @@ class TrainingController extends ClubResourceController
         }
 
         return back()->with('success', "Δημιουργήθηκαν {$created} επαναλαμβανόμενες προπονήσεις.");
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validatedTraining(Request $request, bool $creating = true): array
+    {
+        $data = $request->validate([
+            'title' => ['nullable', 'string', 'max:160'],
+            'starts_at' => [$creating ? 'required_without:date' : 'nullable', 'date'],
+            'ends_at' => ['nullable', 'date'],
+            'date' => [$creating ? 'required_without:starts_at' : 'nullable', 'date'],
+            'start_time' => ['nullable', 'date_format:H:i'],
+            'end_time' => ['nullable', 'date_format:H:i'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+            'status' => ['nullable', 'in:scheduled,done,cancelled'],
+            'academy_class_id' => ['nullable', 'uuid'],
+            'facility_id' => ['nullable', 'uuid'],
+            'sport' => ['nullable', 'string', 'max:120'],
+            'attendance_required' => ['nullable', 'boolean'],
+            'location' => ['nullable', 'string', 'max:160'],
+        ]);
+
+        $startsAt = $data['starts_at'] ?? null;
+        if (! empty($data['date'])) {
+            $time = $data['start_time'] ?? '18:00';
+            $startsAt = Carbon::parse($data['date'].' '.$time)->toDateTimeString();
+        }
+        $endsAt = $data['ends_at'] ?? null;
+        if (! empty($data['date']) && ! empty($data['end_time'])) {
+            $endsAt = Carbon::parse($data['date'].' '.$data['end_time'])->toDateTimeString();
+        }
+
+        $location = $data['location'] ?? $data['title'] ?? null;
+        $meta = [];
+        if (! empty($data['sport'])) {
+            $meta['sport'] = $data['sport'];
+        }
+        if (array_key_exists('attendance_required', $data)) {
+            $meta['attendance_required'] = filter_var($data['attendance_required'], FILTER_VALIDATE_BOOLEAN);
+        }
+
+        $payload = [
+            'title' => $location ?: 'Προπόνηση',
+            'notes' => $data['notes'] ?? null,
+            'status' => $data['status'] ?? 'scheduled',
+            'academy_class_id' => $data['academy_class_id'] ?? null,
+            'facility_id' => $data['facility_id'] ?? null,
+        ];
+        if ($startsAt) {
+            $payload['starts_at'] = $startsAt;
+        }
+        if ($endsAt) {
+            $payload['ends_at'] = $endsAt;
+        }
+        if ($meta !== []) {
+            $payload['meta'] = $meta;
+        }
+
+        return $payload;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function syncClassAttendance(Request $request, array $payload): void
+    {
+        if (empty($payload['academy_class_id']) || ! array_key_exists('meta', $payload)) {
+            return;
+        }
+        $meta = is_array($payload['meta']) ? $payload['meta'] : [];
+        if (! array_key_exists('attendance_required', $meta)) {
+            return;
+        }
+
+        $class = AcademyClass::query()->withoutGlobalScopes()
+            ->where('club_id', $this->clubId($request))
+            ->whereKey($payload['academy_class_id'])
+            ->first();
+        if (! $class) {
+            return;
+        }
+        $classMeta = is_array($class->meta) ? $class->meta : [];
+        $classMeta['attendance_required'] = (bool) $meta['attendance_required'];
+        $class->meta = $classMeta;
+        $class->save();
     }
 }

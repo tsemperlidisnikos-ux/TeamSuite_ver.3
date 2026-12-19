@@ -11,6 +11,7 @@ use App\Models\AthleteTransaction;
 use App\Models\Attendance;
 use App\Models\Club;
 use App\Models\ClubBackup;
+use App\Models\ClubSetting;
 use App\Models\Coach;
 use App\Models\Facility;
 use App\Models\Sport;
@@ -24,6 +25,7 @@ use App\Support\Roles;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -54,7 +56,42 @@ class BackupRestoreController extends Controller
             'verify' => $verify,
             'currentCounts' => $clubId ? $this->clubCounts($clubId) : null,
             'canQuickClubBackup' => $this->userCanQuickClubBackup($request),
+            'schedule' => $clubId ? $this->scheduleFor($clubId) : null,
         ]);
+    }
+
+    public function updateSchedule(Request $request): RedirectResponse
+    {
+        $this->assertCanQuickClubBackup($request);
+        $data = $request->validate([
+            'kind' => ['required', 'in:once,daily,weekly'],
+            'date' => ['nullable', 'date'],
+            'time' => ['required', 'date_format:H:i'],
+            'weekday' => ['nullable', 'integer', 'min:0', 'max:6'],
+            'enabled' => ['boolean'],
+        ]);
+
+        $clubId = $this->clubId($request);
+        $settings = ClubSetting::query()->where('club_id', $clubId)->first();
+        if (! $settings) {
+            $settings = new ClubSetting;
+            $settings->id = (string) Str::uuid();
+            $settings->club_id = $clubId;
+        }
+        $profile = $settings->profile ?? [];
+        $profile['backup_schedule'] = [
+            'kind' => $data['kind'],
+            'date' => $data['date'] ?? null,
+            'time' => $data['time'],
+            'weekday' => isset($data['weekday']) ? (int) $data['weekday'] : null,
+            'enabled' => filter_var($data['enabled'] ?? true, FILTER_VALIDATE_BOOLEAN),
+        ];
+        $settings->profile = $profile;
+        $settings->save();
+
+        return redirect()
+            ->route('admin.settings.backup.index')
+            ->with('success', 'Το πρόγραμμα backup αποθηκεύτηκε.');
     }
 
     /**
@@ -198,6 +235,25 @@ class BackupRestoreController extends Controller
             'announcements' => Announcement::query()->withoutGlobalScopes()->where('club_id', $clubId)->count(),
             'sports' => Sport::query()->withoutGlobalScopes()->where('club_id', $clubId)->count(),
             'facilities' => Facility::query()->withoutGlobalScopes()->where('club_id', $clubId)->count(),
+        ];
+    }
+
+    /**
+     * @return array{kind: string, date: string|null, time: string, weekday: int|null, enabled: bool}
+     */
+    private function scheduleFor(string $clubId): array
+    {
+        $settings = ClubSetting::query()->where('club_id', $clubId)->first();
+        $schedule = is_array($settings?->profile['backup_schedule'] ?? null)
+            ? $settings->profile['backup_schedule']
+            : [];
+
+        return [
+            'kind' => in_array($schedule['kind'] ?? '', ['once', 'daily', 'weekly'], true) ? $schedule['kind'] : 'once',
+            'date' => $schedule['date'] ?? null,
+            'time' => $schedule['time'] ?? '18:00',
+            'weekday' => isset($schedule['weekday']) ? (int) $schedule['weekday'] : 1,
+            'enabled' => (bool) ($schedule['enabled'] ?? false),
         ];
     }
 

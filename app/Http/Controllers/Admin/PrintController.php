@@ -11,10 +11,13 @@ use App\Models\AthleteTransaction;
 use App\Models\Attendance;
 use App\Models\ClothingPackage;
 use App\Models\ClubSetting;
+use App\Models\Expense;
 use App\Models\RegistrationApplication;
+use App\Models\Revenue;
 use App\Models\SizeChart;
 use App\Models\Sport;
 use App\Models\Training;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
@@ -71,6 +74,7 @@ class PrintController extends Controller
                 'enrolled_at',
                 'health_card',
                 'health_card_expires',
+                'amka_encrypted',
                 'meta',
             ]);
 
@@ -144,6 +148,8 @@ class PrintController extends Controller
             }
             $clothingIds = array_values(array_unique($clothingIds));
             $registrationNumber = trim((string) ($meta['registration_number'] ?? $meta['registrationNumber'] ?? ''));
+            $amka = trim((string) ($a->amka_encrypted ?? ''));
+            $maskedAmka = $amka === '' ? '' : (strlen($amka) > 4 ? str_repeat('*', max(0, strlen($amka) - 4)).substr($amka, -4) : $amka);
             $att = $attendanceStats->get($a->id, [
                 'present' => 0,
                 'absent' => 0,
@@ -163,6 +169,12 @@ class PrintController extends Controller
                 'guardian_phone' => $a->guardian_phone,
                 'father_email' => trim((string) ($meta['father_email'] ?? $meta['fatherEmail'] ?? '')),
                 'mother_email' => trim((string) ($meta['mother_email'] ?? $meta['motherEmail'] ?? '')),
+                'father_phone' => trim((string) ($meta['father_phone'] ?? $a->guardian_phone ?? '')),
+                'mother_phone' => trim((string) ($meta['mother_phone'] ?? '')),
+                'patronymic' => trim((string) ($meta['father_first_name'] ?? $meta['patronymic'] ?? '')),
+                'metronymic' => trim((string) ($meta['mother_first_name'] ?? $meta['metronymic'] ?? '')),
+                'preferred_parent_email' => trim((string) ($meta['preferred_parent_email'] ?? '')),
+                'amka' => $maskedAmka,
                 'monthly_fee' => (float) $a->monthly_fee,
                 'birth_date' => optional($a->birth_date)->format('Y-m-d'),
                 'birth_year' => $a->birth_date?->year,
@@ -307,11 +319,22 @@ class PrintController extends Controller
             ])
             ->values();
 
+        $financeIncome = (float) Revenue::query()->withoutGlobalScopes()
+            ->where('club_id', $clubId)
+            ->when($dateFrom, fn ($q) => $q->whereDate('occurred_on', '>=', $dateFrom))
+            ->when($dateTo, fn ($q) => $q->whereDate('occurred_on', '<=', $dateTo))
+            ->sum('amount');
+        $financeExpense = (float) Expense::query()->withoutGlobalScopes()
+            ->where('club_id', $clubId)
+            ->when($dateFrom, fn ($q) => $q->whereDate('occurred_on', '>=', $dateFrom))
+            ->when($dateTo, fn ($q) => $q->whereDate('occurred_on', '<=', $dateTo))
+            ->sum('amount');
+
         return Inertia::render('Admin/Prints/Index', [
             'athletes' => $athleteRows,
             'classes' => $this->clubQuery(AcademyClass::class, $request)
                 ->orderBy('name')
-                ->get(['id', 'name', 'sport']),
+                ->get(['id', 'name', 'sport', 'age_group']),
             'sports' => $this->clubQuery(Sport::class, $request)
                 ->orderBy('name')
                 ->pluck('name')
@@ -337,7 +360,35 @@ class PrintController extends Controller
                 'date_to' => $dateTo,
             ],
             'yearOptions' => [now()->year - 1, now()->year, now()->year + 1],
+            'financeSummary' => [
+                'income' => round($financeIncome, 2),
+                'expense' => round($financeExpense, 2),
+                'balance' => round($financeIncome - $financeExpense, 2),
+            ],
         ]);
+    }
+
+    public function destroyApplication(Request $request, string $id): RedirectResponse
+    {
+        $this->clubQuery(RegistrationApplication::class, $request)->findOrFail($id)->delete();
+
+        return back()->with('success', 'Η αίτηση διαγράφηκε.');
+    }
+
+    public function destroyAllApplications(Request $request): RedirectResponse
+    {
+        $ids = $request->validate([
+            'ids' => ['nullable', 'array'],
+            'ids.*' => ['uuid'],
+        ])['ids'] ?? [];
+
+        $query = $this->clubQuery(RegistrationApplication::class, $request);
+        if ($ids !== []) {
+            $query->whereIn('id', $ids);
+        }
+        $deleted = $query->delete();
+
+        return back()->with('success', "Διαγράφηκαν {$deleted} αιτήσεις.");
     }
 
     private function parseDateQuery(mixed $value): ?string

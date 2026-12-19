@@ -53,6 +53,9 @@ export default function Index({
     amkaAccessLogs = [],
     gdprAthletes = [],
     dpiaChecklistItems = [],
+    smtpSendLog = [],
+    sportsCatalog = [],
+    paymentUrls = {},
     roles,
     permissionModules,
     roleDefaultPermissions,
@@ -155,6 +158,9 @@ export default function Index({
 
     const [testEmailTo, setTestEmailTo] = useState('');
     const [testEmailProcessing, setTestEmailProcessing] = useState(false);
+    const [smtpGuideOpen, setSmtpGuideOpen] = useState(false);
+    const [smtpHistoryOpen, setSmtpHistoryOpen] = useState(false);
+    const [smsKeyVisible, setSmsKeyVisible] = useState(false);
     const [testEmailError, setTestEmailError] = useState('');
 
     const smsForm = useForm({
@@ -197,6 +203,8 @@ export default function Index({
         allowTrial: Boolean(settings?.public_registration?.allowTrial),
         allowWaitlist: Boolean(settings?.public_registration?.allowWaitlist),
         public_rent_enabled: Boolean(settings?.public_rent_enabled),
+        hero_image: null,
+        remove_hero: false,
     });
 
     const termsForm = useForm({
@@ -213,8 +221,25 @@ export default function Index({
     const [dsarAthleteId, setDsarAthleteId] = useState('');
     const [qrMessage, setQrMessage] = useState('');
 
-    const sportForm = useForm({ name: '' });
-    const facilityForm = useForm({ name: '', address: '', is_rentable: false });
+    const passwordForm = useForm({
+        current_password: '',
+        password: '',
+        password_confirmation: '',
+    });
+    const [editingSportId, setEditingSportId] = useState(null);
+    const [editingFacilityId, setEditingFacilityId] = useState(null);
+    const [editingSeasonId, setEditingSeasonId] = useState(null);
+    const [editingAssociationId, setEditingAssociationId] = useState(null);
+    const sportForm = useForm({ name: '', category: 'other', active: true });
+    const facilityForm = useForm({
+        name: '',
+        address: '',
+        is_rentable: false,
+        active: true,
+        sports: '',
+        hours_layout: '08:00-00:00-30',
+        sort_order: 0,
+    });
     const seasonForm = useForm({ name: '', starts_on: '', ends_on: '', is_active: true });
     const associationForm = useForm({
         name: '',
@@ -526,7 +551,16 @@ export default function Index({
                             emailForm.post(route('admin.settings.email.update'));
                         }}
                     >
-                        <h2 className="text-base font-semibold text-ts-fg">Email / SMTP</h2>
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                            <h2 className="text-base font-semibold text-ts-fg">Email / SMTP</h2>
+                            <button
+                                type="button"
+                                className="rounded-md border border-ts-border px-3 py-1.5 text-sm"
+                                onClick={() => setSmtpGuideOpen(true)}
+                            >
+                                Οδηγός SMTP
+                            </button>
+                        </div>
                         <p className="text-sm text-ts-muted">
                             Ισχύει μόνο για αυτόν τον σύλλογο. Κάθε σύλλογος έχει δικό του SMTP.
                         </p>
@@ -541,11 +575,11 @@ export default function Index({
                         <div className="grid gap-2 sm:grid-cols-2">
                             {[
                                 ['provider', 'Πάροχος'],
-                                ['host', 'Host'],
+                                ['host', 'SMTP Host'],
                                 ['port', 'Port'],
-                                ['username', 'Username'],
-                                ['password', 'Password', 'password'],
-                                ['fromName', 'From name'],
+                                ['username', 'Email username'],
+                                ['password', 'App Password', 'password'],
+                                ['fromName', 'Αποστολέας'],
                                 ['fromEmail', 'From email'],
                                 ['security', 'Security'],
                             ].map(([key, label, type]) => (
@@ -633,9 +667,66 @@ export default function Index({
                         >
                             {testEmailProcessing
                                 ? 'Αποστολή…'
-                                : 'Αποστολή δοκιμαστικού'}
+                                : 'Αποστολή δοκιμής'}
+                        </button>
+                        <button
+                            type="button"
+                            className="rounded-md border border-ts-border px-3 py-1.5 text-sm"
+                            onClick={() => setSmtpHistoryOpen(true)}
+                        >
+                            Ιστορικό
                         </button>
                     </form>
+                    {smtpGuideOpen ? (
+                        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4">
+                            <div className="max-h-[80vh] w-full max-w-2xl overflow-auto rounded-lg bg-ts-surface p-4">
+                                <h3 className="text-base font-semibold text-ts-fg">Οδηγός ρύθμισης SMTP (Email)</h3>
+                                <p className="mt-2 text-sm text-ts-muted">
+                                    Η αποστολή γίνεται από τον server. Για Gmail χρειάζεται App Password 16 χαρακτήρων, όχι ο κανονικός κωδικός.
+                                </p>
+                                <ol className="mt-3 list-decimal space-y-1 ps-5 text-sm text-ts-fg-soft">
+                                    <li>Ενεργοποιήστε επαλήθευση σε 2 βήματα στο Google Security.</li>
+                                    <li>Δημιουργήστε App Password και αντιγράψτε τον κωδικό.</li>
+                                    <li>SMTP Host: smtp.gmail.com · Port: 587 · Security: TLS.</li>
+                                    <li>Email username: η διεύθυνση Gmail. App Password: ο 16ψήφιος κωδικός.</li>
+                                </ol>
+                                <button
+                                    type="button"
+                                    className={`${btnPrimary} mt-4`}
+                                    onClick={() => setSmtpGuideOpen(false)}
+                                >
+                                    Κλείσιμο
+                                </button>
+                            </div>
+                        </div>
+                    ) : null}
+                    {smtpHistoryOpen ? (
+                        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4">
+                            <div className="max-h-[80vh] w-full max-w-2xl overflow-auto rounded-lg bg-ts-surface p-4">
+                                <h3 className="text-base font-semibold text-ts-fg">Ιστορικό αποστολών</h3>
+                                {smtpSendLog.length === 0 ? (
+                                    <p className="mt-2 text-sm text-ts-muted">Δεν υπάρχουν αποστολές ακόμη.</p>
+                                ) : (
+                                    <ul className="mt-3 space-y-2 text-sm">
+                                        {smtpSendLog.map((row, index) => (
+                                            <li key={`${row.at}-${index}`} className="rounded border border-ts-border px-3 py-2">
+                                                {row.at ? new Date(row.at).toLocaleString('el-GR') : '—'} · {row.to || '—'} ·{' '}
+                                                {row.ok ? 'Επιτυχία' : 'Αποτυχία'}
+                                                {row.detail ? ` · ${row.detail}` : ''}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                                <button
+                                    type="button"
+                                    className={`${btnPrimary} mt-4`}
+                                    onClick={() => setSmtpHistoryOpen(false)}
+                                >
+                                    Κλείσιμο
+                                </button>
+                            </div>
+                        </div>
+                    ) : null}
                 </div>
             )}
 
@@ -663,13 +754,22 @@ export default function Index({
                             value={smsForm.data.provider}
                             onChange={(e) => smsForm.setData('provider', e.target.value)}
                         />
-                        <input
-                            className={field}
-                            type="password"
-                            placeholder={settings?.sms?.apiKeySet ? 'API key (αποθηκευμένο)' : 'API key'}
-                            value={smsForm.data.apiKey}
-                            onChange={(e) => smsForm.setData('apiKey', e.target.value)}
-                        />
+                        <div className="flex gap-2">
+                            <input
+                                className={field}
+                                type={smsKeyVisible ? 'text' : 'password'}
+                                placeholder={settings?.sms?.apiKeySet ? 'API key (αποθηκευμένο)' : 'API key'}
+                                value={smsForm.data.apiKey}
+                                onChange={(e) => smsForm.setData('apiKey', e.target.value)}
+                            />
+                            <button
+                                type="button"
+                                className="shrink-0 rounded-md border border-ts-border px-3 py-1.5 text-sm"
+                                onClick={() => setSmsKeyVisible((open) => !open)}
+                            >
+                                {smsKeyVisible ? 'Απόκρυψη' : 'Εμφάνιση'}
+                            </button>
+                        </div>
                         <input
                             className={field}
                             placeholder="Sender (έως 11 χαρακτήρες)"
@@ -684,9 +784,22 @@ export default function Index({
                             onChange={(e) => smsForm.setData('httpUrl', e.target.value)}
                         />
                     </div>
-                    <button type="submit" className={btnPrimary}>
-                        Αποθήκευση
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                        <button type="submit" className={btnPrimary}>
+                            Αποθήκευση SMS
+                        </button>
+                        <button
+                            type="button"
+                            className="rounded-md border border-ts-border px-3 py-1.5 text-sm"
+                            onClick={() =>
+                                router.post(route('admin.settings.sms.test'), {
+                                    phone: club?.profile?.phone || '',
+                                })
+                            }
+                        >
+                            Δοκιμή στο τηλέφωνο συλλόγου
+                        </button>
+                    </div>
                 </form>
             )}
 
@@ -767,14 +880,39 @@ export default function Index({
                                 ))}
                             </div>
                             {'demo' in form.data && (
-                                <label className="flex items-center gap-2 text-sm text-ts-fg-soft">
-                                    <input
-                                        type="checkbox"
-                                        checked={form.data.demo}
-                                        onChange={(e) => form.setData('demo', e.target.checked)}
-                                    />
-                                    Demo / sandbox
-                                </label>
+                                <>
+                                    <label className="block text-xs text-ts-muted">
+                                        Περιβάλλον
+                                        <select
+                                            className={`mt-1 ${field}`}
+                                            value={form.data.demo ? 'demo' : 'live'}
+                                            onChange={(e) => form.setData('demo', e.target.value === 'demo')}
+                                        >
+                                            <option value="demo">Demo / δοκιμή</option>
+                                            <option value="live">Live / παραγωγή</option>
+                                        </select>
+                                    </label>
+                                    <label className="flex items-center gap-2 text-sm text-ts-fg-soft">
+                                        <input
+                                            type="checkbox"
+                                            checked={form.data.demo}
+                                            onChange={(e) => form.setData('demo', e.target.checked)}
+                                        />
+                                        Demo / sandbox
+                                    </label>
+                                    <div className="text-xs text-ts-muted">
+                                        Webhook URL
+                                        <code className="mt-1 block break-all rounded border border-ts-border px-2 py-1 text-ts-fg">
+                                            {paymentUrls.vivaWebhook || '—'}
+                                        </code>
+                                    </div>
+                                    <div className="text-xs text-ts-muted">
+                                        Success URL
+                                        <code className="mt-1 block break-all rounded border border-ts-border px-2 py-1 text-ts-fg">
+                                            {paymentUrls.vivaSuccess || '—'}
+                                        </code>
+                                    </div>
+                                </>
                             )}
                             <button type="submit" className={btnPrimary}>
                                 Αποθήκευση
@@ -789,7 +927,7 @@ export default function Index({
                     className="max-w-2xl space-y-4"
                     onSubmit={(e) => {
                         e.preventDefault();
-                        publicForm.post(route('admin.settings.public.update'));
+                        publicForm.post(route('admin.settings.public.update'), { forceFormData: true });
                     }}
                 >
                     <div className="flex items-center gap-2 text-ts-fg">
@@ -889,6 +1027,14 @@ export default function Index({
                                 >
                                     Αντιγραφή συνδέσμου
                                 </button>
+                                <a
+                                    href={joinUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="rounded-md border border-ts-border px-3 py-1.5 text-sm text-ts-fg-soft hover:bg-ts-hover"
+                                >
+                                    Προεπισκόπηση
+                                </a>
                             </div>
                         </SettingsFormRow>
 
@@ -908,13 +1054,41 @@ export default function Index({
                                         className={btnPrimary}
                                         onClick={() => void downloadJoinQr()}
                                     >
-                                        Λήψη QR
+                                        Λήψη PNG
                                     </button>
                                     {qrMessage ? (
                                         <p className="text-xs text-emerald-800">{qrMessage}</p>
                                     ) : null}
                                 </div>
                             </div>
+                        </SettingsFormRow>
+
+                        <SettingsFormRow label="Φωτογραφία φόρμας εγγραφής">
+                            <p className="text-sm text-ts-muted">
+                                Εμφανίζεται στην κεφαλίδα του δημόσιου συνδέσμου. Αν δεν οριστεί, χρησιμοποιείται το logo συλλόγου.
+                            </p>
+                            {settings?.public_registration?.heroImageUrl ? (
+                                <img
+                                    src={settings.public_registration.heroImageUrl}
+                                    alt="Φωτογραφία φόρμας εγγραφής"
+                                    className="h-28 rounded-md border border-ts-border object-cover"
+                                />
+                            ) : (
+                                <p className="text-xs text-ts-muted">Χωρίς φωτογραφία</p>
+                            )}
+                            <input
+                                type="file"
+                                accept="image/png,image/jpeg,image/webp,image/gif"
+                                onChange={(e) => publicForm.setData('hero_image', e.target.files?.[0] || null)}
+                            />
+                            <label className="flex items-center gap-2 text-sm text-ts-fg-soft">
+                                <input
+                                    type="checkbox"
+                                    checked={publicForm.data.remove_hero}
+                                    onChange={(e) => publicForm.setData('remove_hero', e.target.checked)}
+                                />
+                                Αφαίρεση φωτογραφίας
+                            </label>
                         </SettingsFormRow>
 
                         <SettingsFormRow label="Email ειδοποίησης">
@@ -949,27 +1123,188 @@ export default function Index({
             )}
 
             {tab === 'password' && (
-                <div className={card}>
+                <form
+                    className={`max-w-xl ${card}`}
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        passwordForm.put(route('password.update'), {
+                            preserveScroll: true,
+                            onSuccess: () => passwordForm.reset(),
+                        });
+                    }}
+                >
                     <h2 className="text-base font-semibold text-ts-fg">Αλλαγή κωδικού</h2>
-                    <p className="text-sm text-ts-muted">
-                        Ο κωδικός λογαριασμού αλλάζει από το προφίλ χρήστη.
-                    </p>
-                    <Link href={route('profile.edit')} className={btnPrimary + ' inline-block'}>
-                        Άνοιγμα προφίλ →
-                    </Link>
-                </div>
+                    <label className="block text-sm text-ts-muted">
+                        Τρέχων κωδικός
+                        <input
+                            type="password"
+                            className={`mt-1 ${field}`}
+                            value={passwordForm.data.current_password}
+                            onChange={(e) => passwordForm.setData('current_password', e.target.value)}
+                            autoComplete="current-password"
+                        />
+                    </label>
+                    <label className="block text-sm text-ts-muted">
+                        Νέος κωδικός
+                        <input
+                            type="password"
+                            className={`mt-1 ${field}`}
+                            value={passwordForm.data.password}
+                            onChange={(e) => passwordForm.setData('password', e.target.value)}
+                            autoComplete="new-password"
+                        />
+                    </label>
+                    <label className="block text-sm text-ts-muted">
+                        Επιβεβαίωση
+                        <input
+                            type="password"
+                            className={`mt-1 ${field}`}
+                            value={passwordForm.data.password_confirmation}
+                            onChange={(e) =>
+                                passwordForm.setData('password_confirmation', e.target.value)
+                            }
+                            autoComplete="new-password"
+                        />
+                    </label>
+                    <button type="submit" className={btnPrimary} disabled={passwordForm.processing}>
+                        Αποθήκευση
+                    </button>
+                </form>
             )}
 
             {tab === 'sports' && (
-                <SimpleCrud
-                    title="Άθλημα"
-                    form={sportForm}
-                    storeRoute="admin.settings.sports.store"
-                    destroyRoute="admin.settings.sports.destroy"
-                    items={sports}
-                    fields={[['name', 'Όνομα', true]]}
-                    renderItem={(s) => s.name}
-                />
+                <div className="max-w-3xl space-y-4">
+                    <p className="text-sm text-ts-muted">
+                        Επίλεξε τα αθλήματα που προσφέρει η ακαδημία από τον κατάλογο.
+                    </p>
+                    <div className="space-y-3">
+                        {sportsCatalog.map((category) => (
+                            <section key={category.id} className={card}>
+                                <h3 className="text-sm font-semibold text-ts-fg">{category.label}</h3>
+                                <div className="grid gap-2 sm:grid-cols-2">
+                                    {category.sports.map((entry) => {
+                                        const existing = (sports || []).find((sport) => {
+                                            const names = [entry.name, ...(entry.aliases || [])].map((name) =>
+                                                name.trim().toLowerCase(),
+                                            );
+                                            return names.includes(String(sport.name || '').trim().toLowerCase());
+                                        });
+                                        const selected = Boolean(existing) && existing.meta?.active !== false;
+                                        return (
+                                            <label
+                                                key={entry.name}
+                                                className="flex items-center gap-2 text-sm text-ts-fg-soft"
+                                            >
+                                                <input
+                                                    type="checkbox"
+                                                    checked={selected}
+                                                    onChange={(e) =>
+                                                        router.post(route('admin.settings.sports.catalog'), {
+                                                            name: entry.name,
+                                                            active: e.target.checked,
+                                                        })
+                                                    }
+                                                />
+                                                {entry.name}
+                                            </label>
+                                        );
+                                    })}
+                                </div>
+                            </section>
+                        ))}
+                    </div>
+                    <form
+                        className={`${card} grid gap-2 sm:grid-cols-2`}
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            if (editingSportId) {
+                                sportForm.patch(route('admin.settings.sports.update', editingSportId), {
+                                    onSuccess: () => {
+                                        setEditingSportId(null);
+                                        sportForm.reset();
+                                    },
+                                });
+                                return;
+                            }
+                            sportForm.post(route('admin.settings.sports.store'), {
+                                onSuccess: () => sportForm.reset(),
+                            });
+                        }}
+                    >
+                        <h2 className="sm:col-span-2 text-base font-semibold text-ts-fg">Νέο άθλημα</h2>
+                        <input
+                            required
+                            placeholder="Όνομα"
+                            className={field}
+                            value={sportForm.data.name}
+                            onChange={(e) => sportForm.setData('name', e.target.value)}
+                        />
+                        <select
+                            className={field}
+                            value={sportForm.data.category}
+                            onChange={(e) => sportForm.setData('category', e.target.value)}
+                        >
+                            <option value="team">Ομαδικό</option>
+                            <option value="individual">Ατομικό</option>
+                            <option value="water">Νερού</option>
+                            <option value="other">Άλλο</option>
+                        </select>
+                        <label className="flex items-center gap-2 text-sm text-ts-fg-soft">
+                            <input
+                                type="checkbox"
+                                checked={!!sportForm.data.active}
+                                onChange={(e) => sportForm.setData('active', e.target.checked)}
+                            />
+                            Ενεργό
+                        </label>
+                        <button type="submit" className={btnPrimary}>
+                            {editingSportId ? 'Αποθήκευση' : 'Προσθήκη'}
+                        </button>
+                    </form>
+                    <ul className="space-y-1">
+                        {(sports || []).map((s) => (
+                            <li
+                                key={s.id}
+                                className="flex items-center justify-between rounded border border-ts-border px-3 py-2 text-sm"
+                            >
+                                <div>
+                                    <div className="text-ts-fg">{s.name}</div>
+                                    <div className="text-xs text-ts-muted">
+                                        Κατηγορία: {s.meta?.category || '—'} ·{' '}
+                                        {s.meta?.active === false ? 'Ανενεργό' : 'Ενεργό'}
+                                    </div>
+                                </div>
+                                <div className="flex gap-2">
+                                    <button
+                                        type="button"
+                                        className="text-ts-accent text-sm"
+                                        onClick={() => {
+                                            setEditingSportId(s.id);
+                                            sportForm.setData({
+                                                name: s.name,
+                                                category: s.meta?.category || 'other',
+                                                active: s.meta?.active !== false,
+                                            });
+                                        }}
+                                    >
+                                        Επεξεργασία
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className={btnDanger}
+                                        onClick={() => {
+                                            if (confirm('Διαγραφή;')) {
+                                                router.delete(route('admin.settings.sports.destroy', s.id));
+                                            }
+                                        }}
+                                    >
+                                        Διαγραφή
+                                    </button>
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
             )}
 
             {tab === 'facilities' && (
@@ -978,6 +1313,15 @@ export default function Index({
                         className={`${card} grid gap-2 sm:grid-cols-2`}
                         onSubmit={(e) => {
                             e.preventDefault();
+                            if (editingFacilityId) {
+                                facilityForm.patch(route('admin.settings.facilities.update', editingFacilityId), {
+                                    onSuccess: () => {
+                                        setEditingFacilityId(null);
+                                        facilityForm.reset();
+                                    },
+                                });
+                                return;
+                            }
                             facilityForm.post(route('admin.settings.facilities.store'), {
                                 onSuccess: () => facilityForm.reset(),
                             });
@@ -1004,24 +1348,96 @@ export default function Index({
                             />
                             Διαθέσιμο για ενοικίαση
                         </label>
+                        <label className="flex items-center gap-2 text-sm text-ts-fg-soft">
+                            <input
+                                type="checkbox"
+                                checked={!!facilityForm.data.active}
+                                onChange={(e) => facilityForm.setData('active', e.target.checked)}
+                            />
+                            Ενεργό
+                        </label>
+                        <input
+                            placeholder="Αθλήματα"
+                            className={field}
+                            value={facilityForm.data.sports}
+                            onChange={(e) => facilityForm.setData('sports', e.target.value)}
+                        />
+                        <select
+                            className={field}
+                            value={facilityForm.data.hours_layout}
+                            onChange={(e) => facilityForm.setData('hours_layout', e.target.value)}
+                        >
+                            <option value="08:00-00:00-15">08:00 με 00:00 ανά 15 λεπτά</option>
+                            <option value="08:00-00:00-30">08:00 με 00:00 ανά 30 λεπτά</option>
+                            <option value="07:00-23:00-30">07:00 με 23:00 ανά 30 λεπτά</option>
+                        </select>
+                        <input
+                            type="number"
+                            min="0"
+                            placeholder="Σειρά"
+                            className={field}
+                            value={facilityForm.data.sort_order}
+                            onChange={(e) => facilityForm.setData('sort_order', Number(e.target.value))}
+                        />
                         <button type="submit" className={btnPrimary}>
-                            Προσθήκη
+                            {editingFacilityId ? 'Αποθήκευση' : 'Προσθήκη'}
                         </button>
                     </form>
-                    <ItemList
-                        items={facilities}
-                        empty="Καμία εγκατάσταση."
-                        destroyRoute="admin.settings.facilities.destroy"
-                        render={(f) => (
-                            <>
-                                <div className="text-ts-fg">{f.name}</div>
-                                <div className="text-xs text-ts-muted">
-                                    {f.address || '—'}
-                                    {f.is_rentable ? ' · ενοικιάσιμο' : ''}
+                    <ul className="space-y-1">
+                        {(facilities || []).map((f) => (
+                            <li
+                                key={f.id}
+                                className="flex items-center justify-between rounded border border-ts-border px-3 py-2 text-sm"
+                            >
+                                <div>
+                                    <div className="text-ts-fg">{f.name}</div>
+                                    <div className="text-xs text-ts-muted">
+                                        {f.address || '—'}
+                                        {f.is_rentable ? ' · ενοικιάσιμο' : ''}
+                                        {' · '}
+                                        {f.meta?.active === false ? 'Ανενεργό' : 'Ενεργό'}
+                                        {f.meta?.sports ? ` · ${f.meta.sports}` : ''}
+                                        {f.meta?.hours_layout ? ` · ${f.meta.hours_layout}` : ''}
+                                        {f.meta?.sort_order != null ? ` · σειρά ${f.meta.sort_order}` : ''}
+                                    </div>
                                 </div>
-                            </>
-                        )}
-                    />
+                                <div className="flex gap-2">
+                                    <button
+                                        type="button"
+                                        className="text-ts-accent text-sm"
+                                        onClick={() => {
+                                            setEditingFacilityId(f.id);
+                                            facilityForm.setData({
+                                                name: f.name,
+                                                address: f.address || '',
+                                                is_rentable: !!f.is_rentable,
+                                                active: f.meta?.active !== false,
+                                                sports: Array.isArray(f.meta?.sports)
+                                                    ? f.meta.sports.join(', ')
+                                                    : f.meta?.sports || '',
+                                                hours_layout: f.meta?.hours_layout || '08:00-00:00-30',
+                                                sort_order: f.meta?.sort_order || 0,
+                                            });
+                                        }}
+                                    >
+                                        Επεξεργασία
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className={btnDanger}
+                                        onClick={() => {
+                                            if (confirm('Διαγραφή;')) {
+                                                router.delete(route('admin.settings.facilities.destroy', f.id));
+                                            }
+                                        }}
+                                    >
+                                        Διαγραφή
+                                    </button>
+                                </div>
+                            </li>
+                        ))}
+                        {!(facilities || []).length && <li className="text-ts-muted">Καμία εγκατάσταση.</li>}
+                    </ul>
                 </div>
             )}
 
@@ -1037,6 +1453,15 @@ export default function Index({
                         className={`${card} grid gap-2 sm:grid-cols-2`}
                         onSubmit={(e) => {
                             e.preventDefault();
+                            if (editingSeasonId) {
+                                seasonForm.patch(route('admin.settings.seasons.update', editingSeasonId), {
+                                    onSuccess: () => {
+                                        setEditingSeasonId(null);
+                                        seasonForm.reset('name', 'starts_on', 'ends_on');
+                                    },
+                                });
+                                return;
+                            }
                             seasonForm.post(route('admin.settings.seasons.store'), {
                                 onSuccess: () => seasonForm.reset('name', 'starts_on', 'ends_on'),
                             });
@@ -1070,61 +1495,85 @@ export default function Index({
                             Ενεργή σεζόν
                         </label>
                         <button type="submit" className={btnPrimary}>
-                            Προσθήκη
+                            {editingSeasonId ? 'Αποθήκευση' : 'Προσθήκη'}
                         </button>
                     </form>
-                    <ul className="space-y-1">
-                        {seasons.map((s) => (
-                            <li
-                                key={s.id}
-                                className="flex items-center justify-between rounded border border-ts-border px-3 py-2 text-sm"
-                            >
-                                <div>
-                                    <div className="text-ts-fg">
-                                        {s.name}
-                                        {s.is_active && (
-                                            <span className="ms-2 rounded bg-emerald-900/50 px-1.5 py-0.5 text-[10px] text-emerald-800">
-                                                ενεργή
-                                            </span>
-                                        )}
-                                    </div>
-                                    <div className="text-xs text-ts-muted">
-                                        {s.starts_on || '—'} → {s.ends_on || '—'}
-                                    </div>
-                                </div>
-                                <div className="flex gap-2">
-                                    {!s.is_active && (
-                                        <button
-                                            type="button"
-                                            className="text-ts-accent text-sm"
-                                            onClick={() =>
-                                                router.patch(route('admin.settings.seasons.update', s.id), {
-                                                    name: s.name,
-                                                    starts_on: s.starts_on,
-                                                    ends_on: s.ends_on,
-                                                    is_active: true,
-                                                })
-                                            }
-                                        >
-                                            Ενεργοποίηση
-                                        </button>
-                                    )}
-                                    <button
-                                        type="button"
-                                        className={btnDanger}
-                                        onClick={() => {
-                                            if (confirm('Διαγραφή;')) {
-                                                router.delete(route('admin.settings.seasons.destroy', s.id));
-                                            }
-                                        }}
-                                    >
-                                        Διαγραφή
-                                    </button>
-                                </div>
-                            </li>
-                        ))}
-                        {!seasons.length && <li className="text-ts-muted">Καμία σεζόν.</li>}
-                    </ul>
+                    <div className="overflow-x-auto rounded-lg border border-ts-border">
+                        <table className="min-w-full text-sm">
+                            <thead className="text-xs uppercase text-ts-muted">
+                                <tr>
+                                    <th className="px-3 py-2 text-left">Όνομα</th>
+                                    <th className="px-3 py-2 text-left">Από</th>
+                                    <th className="px-3 py-2 text-left">Έως</th>
+                                    <th className="px-3 py-2 text-left">Κατάσταση</th>
+                                    <th className="px-3 py-2 text-right">Ενέργειες</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {seasons.map((s) => (
+                                    <tr key={s.id} className="border-t border-ts-border">
+                                        <td className="px-3 py-2 text-ts-fg">{s.name}</td>
+                                        <td className="px-3 py-2">{s.starts_on || '—'}</td>
+                                        <td className="px-3 py-2">{s.ends_on || '—'}</td>
+                                        <td className="px-3 py-2">{s.is_active ? 'Ενεργή' : 'Ανενεργή'}</td>
+                                        <td className="px-3 py-2">
+                                            <div className="flex justify-end gap-2">
+                                                <button
+                                                    type="button"
+                                                    className="text-ts-accent text-sm"
+                                                    onClick={() => {
+                                                        setEditingSeasonId(s.id);
+                                                        seasonForm.setData({
+                                                            name: s.name,
+                                                            starts_on: s.starts_on || '',
+                                                            ends_on: s.ends_on || '',
+                                                            is_active: !!s.is_active,
+                                                        });
+                                                    }}
+                                                >
+                                                    Επεξεργασία
+                                                </button>
+                                                {!s.is_active && (
+                                                    <button
+                                                        type="button"
+                                                        className="text-ts-accent text-sm"
+                                                        onClick={() =>
+                                                            router.patch(route('admin.settings.seasons.update', s.id), {
+                                                                name: s.name,
+                                                                starts_on: s.starts_on,
+                                                                ends_on: s.ends_on,
+                                                                is_active: true,
+                                                            })
+                                                        }
+                                                    >
+                                                        Ενεργοποίηση
+                                                    </button>
+                                                )}
+                                                <button
+                                                    type="button"
+                                                    className={btnDanger}
+                                                    onClick={() => {
+                                                        if (confirm('Διαγραφή;')) {
+                                                            router.delete(route('admin.settings.seasons.destroy', s.id));
+                                                        }
+                                                    }}
+                                                >
+                                                    Διαγραφή
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                                {!seasons.length && (
+                                    <tr>
+                                        <td colSpan={5} className="px-3 py-4 text-ts-muted">
+                                            Καμία σεζόν.
+                                        </td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             )}
 
@@ -1134,6 +1583,18 @@ export default function Index({
                         className={`${card} grid gap-2 sm:grid-cols-2`}
                         onSubmit={(e) => {
                             e.preventDefault();
+                            if (editingAssociationId) {
+                                associationForm.patch(
+                                    route('admin.settings.associations.update', editingAssociationId),
+                                    {
+                                        onSuccess: () => {
+                                            setEditingAssociationId(null);
+                                            associationForm.reset();
+                                        },
+                                    },
+                                );
+                                return;
+                            }
                             associationForm.post(route('admin.settings.associations.store'), {
                                 onSuccess: () => associationForm.reset(),
                             });
@@ -1182,9 +1643,32 @@ export default function Index({
                             Ενεργό
                         </label>
                         <button type="submit" className={btnPrimary}>
-                            Προσθήκη
+                            {editingAssociationId ? 'Αποθήκευση' : 'Προσθήκη'}
                         </button>
                     </form>
+                    <ul className="mb-2 space-y-1">
+                        {(associations || []).map((a) => (
+                            <li key={a.id} className="flex justify-end">
+                                <button
+                                    type="button"
+                                    className="text-ts-accent text-sm"
+                                    onClick={() => {
+                                        setEditingAssociationId(a.id);
+                                        associationForm.setData({
+                                            name: a.name,
+                                            city: a.city || '',
+                                            phone: a.phone || '',
+                                            email: a.email || '',
+                                            address: a.address || '',
+                                            active: a.active !== false,
+                                        });
+                                    }}
+                                >
+                                    Επεξεργασία {a.name}
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
                     <ItemList
                         items={associations}
                         empty="Κανένα σωματείο."
@@ -1404,6 +1888,49 @@ export default function Index({
                                             <button
                                                 type="button"
                                                 className="rounded-md border border-ts-border px-3 py-1.5 text-sm"
+                                                disabled={!dsarAthleteId}
+                                                onClick={() => {
+                                                    if (!dsarAthleteId) return;
+                                                    router.post(route('admin.settings.gdpr.consent', dsarAthleteId));
+                                                }}
+                                            >
+                                                Ανάκληση συγκατάθεσης
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="rounded-md border border-rose-200 px-3 py-1.5 text-sm text-rose-700"
+                                                disabled={!dsarAthleteId}
+                                                onClick={() => {
+                                                    if (!dsarAthleteId) return;
+                                                    if (
+                                                        confirm(
+                                                            'Οριστική ανωνυμοποίηση / διαγραφή προσωπικών δεδομένων του αθλητή (δικαίωμα διαγραφής);',
+                                                        )
+                                                    ) {
+                                                        router.post(route('admin.settings.gdpr.erase', dsarAthleteId));
+                                                    }
+                                                }}
+                                            >
+                                                Διαγραφή δεδομένων
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="rounded-md border border-ts-border px-3 py-1.5 text-sm"
+                                                onClick={() => {
+                                                    if (
+                                                        confirm(
+                                                            'Πλήρης GDPR retention: ευαίσθητα ανενεργών + φωτογραφίες >24 μήνες + logs >12 μήνες;',
+                                                        )
+                                                    ) {
+                                                        router.post(route('admin.settings.gdpr.retention-full'));
+                                                    }
+                                                }}
+                                            >
+                                                Πλήρες retention pass
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="rounded-md border border-ts-border px-3 py-1.5 text-sm"
                                                 onClick={() => {
                                                     if (
                                                         confirm(
@@ -1436,16 +1963,25 @@ export default function Index({
                                                     )}
                                                 </p>
                                             ) : (
-                                                <label className="flex items-center gap-2 text-sm text-amber-800">
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={gdprForm.data.accept_dpa}
-                                                        onChange={(e) =>
-                                                            gdprForm.setData('accept_dpa', e.target.checked)
-                                                        }
-                                                    />
-                                                    Αποδέχομαι τη συμφωνία επεξεργασίας δεδομένων (DPA)
-                                                </label>
+                                                <div className="space-y-2">
+                                                    <label className="flex items-center gap-2 text-sm text-amber-800">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={gdprForm.data.accept_dpa}
+                                                            onChange={(e) =>
+                                                                gdprForm.setData('accept_dpa', e.target.checked)
+                                                            }
+                                                        />
+                                                        Αποδέχομαι τη συμφωνία επεξεργασίας δεδομένων (DPA)
+                                                    </label>
+                                                    <button
+                                                        type="button"
+                                                        className={btnPrimary}
+                                                        onClick={() => router.post(route('admin.settings.gdpr.dpa'))}
+                                                    >
+                                                        Καταγραφή αποδοχής DPA
+                                                    </button>
+                                                </div>
                                             )}
                                             <label className="block text-xs text-ts-muted">
                                                 Μήνες διατήρησης
@@ -1518,9 +2054,37 @@ export default function Index({
                                                 ))}
                                             </ul>
                                         </div>
-                                        <button type="submit" className={btnPrimary}>
-                                            Αποθήκευση GDPR
-                                        </button>
+                                        <div className="flex flex-wrap gap-2">
+                                            <button type="submit" className={btnPrimary}>
+                                                Αποθήκευση GDPR
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="rounded-md border border-ts-border px-3 py-1.5 text-sm"
+                                                onClick={() =>
+                                                    router.post(route('admin.settings.gdpr.retention-months'), {
+                                                        data_retention_months: gdprForm.data.data_retention_months,
+                                                    })
+                                                }
+                                            >
+                                                Αποθήκευση διατήρησης
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="rounded-md border border-ts-border px-3 py-1.5 text-sm"
+                                                onClick={() => {
+                                                    if (
+                                                        confirm(
+                                                            `Καθαρισμός ΑΜΚΑ και ιατρικών πεδίων για ανενεργούς αθλητές με εγγραφή παλαιότερη από ${gdprForm.data.data_retention_months} μήνες;`,
+                                                        )
+                                                    ) {
+                                                        router.post(route('admin.settings.gdpr.retention-apply'));
+                                                    }
+                                                }}
+                                            >
+                                                Εφαρμογή διατήρησης τώρα
+                                            </button>
+                                        </div>
                                     </form>
                                 </>
                             ) : (
@@ -1533,9 +2097,24 @@ export default function Index({
                             )}
 
                             <div className={card}>
-                                <h3 className="text-sm font-semibold text-ts-fg">
-                                    Audit logs ΑΜΚΑ (τελευταία 100)
-                                </h3>
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <h3 className="text-sm font-semibold text-ts-fg">
+                                        Audit logs ΑΜΚΑ (τελευταία 100)
+                                    </h3>
+                                    {canManageGdpr && amkaAccessLogs.length > 0 ? (
+                                        <button
+                                            type="button"
+                                            className="rounded-md border border-rose-200 px-3 py-1.5 text-sm text-rose-700"
+                                            onClick={() => {
+                                                if (confirm(`Διαγραφή και των ${amkaAccessLogs.length} καταγραφών ΑΜΚΑ;`)) {
+                                                    router.delete(route('admin.settings.gdpr.amka-logs'));
+                                                }
+                                            }}
+                                        >
+                                            Διαγραφή όλων
+                                        </button>
+                                    ) : null}
+                                </div>
                                 {amkaAccessLogs.length === 0 ? (
                                     <p className="text-sm text-ts-muted">Δεν υπάρχουν καταγραφές ακόμη.</p>
                                 ) : (

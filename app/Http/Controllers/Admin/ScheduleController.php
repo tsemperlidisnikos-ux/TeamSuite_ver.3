@@ -2,18 +2,133 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Models\AcademyClass;
+use App\Models\Facility;
 use App\Models\ScheduleSlot;
+use App\Models\Sport;
+use App\Models\SportMatch;
 use App\Models\Training;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Inertia\Response;
 
 class ScheduleController extends ClubResourceController
 {
     protected function resourceKey(): string
     {
         return 'schedule';
+    }
+
+    public function index(Request $request): Response
+    {
+        $response = parent::index($request);
+        $clubId = $this->clubId($request);
+        $week = (string) $request->query('week', now()->toDateString());
+        try {
+            $monday = Carbon::parse($week)->startOfWeek(Carbon::MONDAY);
+        } catch (\Throwable) {
+            $monday = now()->startOfWeek(Carbon::MONDAY);
+        }
+        $sunday = $monday->copy()->endOfWeek(Carbon::SUNDAY);
+
+        $classes = AcademyClass::query()->withoutGlobalScopes()
+            ->where('club_id', $clubId)
+            ->orderBy('name')
+            ->get(['id', 'name', 'sport', 'age_group']);
+        $facilities = Facility::query()->withoutGlobalScopes()
+            ->where('club_id', $clubId)
+            ->orderBy('name')
+            ->get(['id', 'name']);
+        $sports = Sport::query()->withoutGlobalScopes()
+            ->where('club_id', $clubId)
+            ->orderBy('name')
+            ->pluck('name')
+            ->values();
+
+        $slots = ScheduleSlot::query()->withoutGlobalScopes()
+            ->where('club_id', $clubId)
+            ->orderBy('weekday')
+            ->orderBy('starts_at')
+            ->get();
+
+        $trainings = Training::query()->withoutGlobalScopes()
+            ->where('club_id', $clubId)
+            ->whereBetween('starts_at', [$monday->copy()->startOfDay(), $sunday->copy()->endOfDay()])
+            ->where('status', '!=', 'cancelled')
+            ->get();
+
+        $matches = SportMatch::query()->withoutGlobalScopes()
+            ->where('club_id', $clubId)
+            ->whereBetween('starts_at', [$monday->copy()->startOfDay(), $sunday->copy()->endOfDay()])
+            ->get();
+
+        return $response->with([
+            'classes' => $classes,
+            'facilities' => $facilities,
+            'sports' => $sports,
+            'slots' => $slots->map(function (ScheduleSlot $slot) use ($classes, $facilities) {
+                $class = $classes->firstWhere('id', $slot->academy_class_id);
+                $facility = $facilities->firstWhere('id', $slot->facility_id);
+
+                return [
+                    'id' => $slot->id,
+                    'academy_class_id' => $slot->academy_class_id,
+                    'facility_id' => $slot->facility_id,
+                    'weekday' => (int) $slot->weekday,
+                    'starts_at' => substr((string) $slot->starts_at, 0, 5),
+                    'ends_at' => substr((string) $slot->ends_at, 0, 5),
+                    'title' => $slot->title,
+                    'class_name' => $class?->name ?: $slot->title,
+                    'sport' => $class?->sport,
+                    'location' => $facility?->name ?: ($slot->title ?: ''),
+                ];
+            })->values(),
+            'weekTrainings' => $trainings->map(function (Training $training) use ($classes, $facilities) {
+                $class = $classes->firstWhere('id', $training->academy_class_id);
+                $facility = $facilities->firstWhere('id', $training->facility_id);
+
+                return [
+                    'id' => $training->id,
+                    'academy_class_id' => $training->academy_class_id,
+                    'date' => optional($training->starts_at)->toDateString(),
+                    'start_time' => optional($training->starts_at)->format('H:i'),
+                    'end_time' => optional($training->ends_at)->format('H:i'),
+                    'title' => $class?->name ? 'Προπόνηση · '.$class->name : ($training->title ?: 'Προπόνηση'),
+                    'location' => $facility?->name ?: ($training->title ?: ''),
+                    'sport' => $class?->sport,
+                ];
+            })->values(),
+            'weekMatches' => $matches->map(function (SportMatch $match) {
+                return [
+                    'id' => $match->id,
+                    'academy_class_id' => $match->academy_class_id,
+                    'date' => optional($match->starts_at)->toDateString(),
+                    'start_time' => optional($match->starts_at)->format('H:i') ?: '12:00',
+                    'title' => 'Αγώνας vs '.$match->opponent,
+                    'location' => $match->venue ?: '',
+                    'sport' => is_array($match->meta) ? ($match->meta['sport'] ?? null) : null,
+                ];
+            })->values(),
+            'weekStart' => $monday->toDateString(),
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $payload = $this->validatedSlot($request);
+        $this->clubResourceStore($request, ScheduleSlot::class, $payload);
+
+        return $this->redirectToIndex('admin.schedule', 'Η ώρα προστέθηκε στο πρόγραμμα.');
+    }
+
+    public function update(Request $request, string $id): RedirectResponse
+    {
+        $payload = $this->validatedSlot($request);
+        $this->clubResourceUpdate($request, ScheduleSlot::class, $id, $payload);
+
+        return $this->redirectToIndex('admin.schedule', 'Η ώρα ενημερώθηκε.');
     }
 
     public function generateTrainings(Request $request): RedirectResponse
@@ -81,6 +196,47 @@ class ScheduleController extends ClubResourceController
         return redirect()
             ->route('admin.trainings.index')
             ->with('success', "Δημιουργήθηκαν {$created} προπονήσεις από το πρόγραμμα.");
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validatedSlot(Request $request): array
+    {
+        $data = $request->validate([
+            'title' => ['nullable', 'string', 'max:160'],
+            'academy_class_id' => ['nullable', 'uuid'],
+            'facility_id' => ['nullable', 'uuid'],
+            'weekday' => ['nullable', 'integer', 'min:0', 'max:6'],
+            'starts_at' => ['nullable', 'string', 'max:20'],
+            'ends_at' => ['nullable', 'string', 'max:20'],
+            'location' => ['nullable', 'string', 'max:160'],
+        ]);
+
+        $className = null;
+        if (! empty($data['academy_class_id'])) {
+            $className = AcademyClass::query()->withoutGlobalScopes()
+                ->whereKey($data['academy_class_id'])
+                ->value('name');
+        }
+        $facilityName = null;
+        if (! empty($data['facility_id'])) {
+            $facilityName = Facility::query()->withoutGlobalScopes()
+                ->whereKey($data['facility_id'])
+                ->value('name');
+        }
+
+        return [
+            'title' => $data['title'] ?: ($className ?: ($data['location'] ?: 'Ώρα')),
+            'academy_class_id' => $data['academy_class_id'] ?? null,
+            'facility_id' => $data['facility_id'] ?? null,
+            'weekday' => $data['weekday'] ?? 1,
+            'starts_at' => $this->normalizeTime((string) ($data['starts_at'] ?? '')) ?: '18:00',
+            'ends_at' => $this->normalizeTime((string) ($data['ends_at'] ?? '')) ?: '19:30',
+            'meta' => [
+                'location' => $facilityName ?: ($data['location'] ?? null),
+            ],
+        ];
     }
 
     private function normalizeTime(string $raw): ?string

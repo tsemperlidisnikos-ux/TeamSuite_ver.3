@@ -243,6 +243,7 @@ export default function Index({
     periodTransactions = [],
     filters = {},
     yearOptions = [],
+    financeSummary = {},
 }) {
     const page = usePage();
     const query = useMemo(() => readQuery(page.url), [page.url]);
@@ -516,7 +517,8 @@ export default function Index({
             if (max != null && !Number.isNaN(max) && amount > max) return false;
             const athlete = athleteById.get(tx.athlete_id);
             if (sport && athlete && athlete.sport !== sport) return false;
-            if (teamId && athlete && !(athlete.class_ids || []).includes(teamId)) return false;
+            if (teamId === '__none__' && athlete && (athlete.class_ids || []).length) return false;
+            if (teamId && teamId !== '__none__' && athlete && !(athlete.class_ids || []).includes(teamId)) return false;
             if (needle) {
                 const name = athlete
                     ? `${athlete.last_name} ${athlete.first_name}`.toLowerCase()
@@ -543,7 +545,8 @@ export default function Index({
     const filtered = useMemo(() => {
         const rows = (athletes || []).filter((a) => {
             if (sport && a.sport !== sport) return false;
-            if (teamId && !(a.class_ids || []).includes(teamId)) return false;
+            if (teamId === '__none__' && (a.class_ids || []).length) return false;
+            if (teamId && teamId !== '__none__' && !(a.class_ids || []).includes(teamId)) return false;
             if (gender && a.gender !== gender) return false;
             if (active === 'yes' && a.status !== 'active') return false;
             if (active === 'no' && a.status === 'active') return false;
@@ -616,7 +619,7 @@ export default function Index({
 
             if (selected === 'training-attendance') {
                 if (!teamId) return false;
-                if (!(a.class_ids || []).includes(teamId)) return false;
+                if (teamId === '__none__' ? (a.class_ids || []).length : !(a.class_ids || []).includes(teamId)) return false;
             }
 
             if (selected === 'health-expiries') {
@@ -1242,6 +1245,83 @@ export default function Index({
     };
 
     const resultsTable = (() => {
+        if (selected === 'athletes-registry') {
+            const yesNo = (v) => (v ? 'Ναι' : 'Όχι');
+            return (
+                <div className="overflow-x-auto">
+                    <table className="min-w-full text-sm print:text-black">
+                        <thead>
+                            <tr className="text-left text-xs uppercase text-ts-muted">
+                                {[
+                                    'Κατάσταση',
+                                    '#',
+                                    'ΑΜΚΑ',
+                                    'Φύλο',
+                                    'Επώνυμο',
+                                    'Όνομα',
+                                    'Email αθλητή / τριας',
+                                    'Τηλέφωνο αθλητή / τριας',
+                                    'Ημερομηνία γέννησης',
+                                    'Πατρώνυμο',
+                                    'Email πατέρα',
+                                    'Τηλέφωνο πατέρα',
+                                    'Μητρώνυμο',
+                                    'Email μητέρας',
+                                    'Τηλέφωνο μητέρας',
+                                    'Κύριο email ενημερώσεων',
+                                    'Σωματείο',
+                                    'Τμήμα',
+                                    'Αρ. Δελτίου',
+                                    'Φωτογραφία',
+                                    'Κάρτα υγείας',
+                                    'Παραλαβή στολής',
+                                    'Μέγεθος Στολής',
+                                    'Χρέωση Εγγραφής',
+                                    'Χρέωση μήνα',
+                                    'Εισιτήριο Διαρκείας',
+                                ].map((label) => (
+                                    <th key={label} className="py-1 pe-3 whitespace-nowrap">
+                                        {label}
+                                    </th>
+                                ))}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {filtered.map((a, i) => (
+                                <tr key={a.id} className="border-t border-ts-border">
+                                    <td className="py-1.5 pe-3">{a.status === 'inactive' ? 'Ανενεργός' : 'Ενεργός'}</td>
+                                    <td className="py-1.5 pe-3">{i + 1}</td>
+                                    <td className="py-1.5 pe-3">{a.amka || '—'}</td>
+                                    <td className="py-1.5 pe-3">{a.gender === 'boy' ? 'ΑΓΟΡΙ' : a.gender === 'girl' ? 'ΚΟΡΙΤΣΙ' : a.gender || '—'}</td>
+                                    <td className="py-1.5 pe-3">{a.last_name}</td>
+                                    <td className="py-1.5 pe-3">{a.first_name}</td>
+                                    <td className="py-1.5 pe-3">{a.email || '—'}</td>
+                                    <td className="py-1.5 pe-3">{a.phone || '—'}</td>
+                                    <td className="py-1.5 pe-3">{a.birth_date || '—'}</td>
+                                    <td className="py-1.5 pe-3">{a.patronymic || '—'}</td>
+                                    <td className="py-1.5 pe-3">{a.father_email || '—'}</td>
+                                    <td className="py-1.5 pe-3">{a.father_phone || '—'}</td>
+                                    <td className="py-1.5 pe-3">{a.metronymic || '—'}</td>
+                                    <td className="py-1.5 pe-3">{a.mother_email || '—'}</td>
+                                    <td className="py-1.5 pe-3">{a.mother_phone || '—'}</td>
+                                    <td className="py-1.5 pe-3">{a.preferred_parent_email || '—'}</td>
+                                    <td className="py-1.5 pe-3">{a.club_name || '—'}</td>
+                                    <td className="py-1.5 pe-3">{a.class_names || '—'}</td>
+                                    <td className="py-1.5 pe-3">{a.registration_number || '—'}</td>
+                                    <td className="py-1.5 pe-3">{yesNo(a.has_photo)}</td>
+                                    <td className="py-1.5 pe-3">{yesNo(a.health_card)}</td>
+                                    <td className="py-1.5 pe-3">{yesNo(a.uniform_received)}</td>
+                                    <td className="py-1.5 pe-3">{a.uniform_size || '—'}</td>
+                                    <td className="py-1.5 pe-3">{yesNo(a.registration_charge)}</td>
+                                    <td className="py-1.5 pe-3">{yesNo(a.monthly_charge !== false)}</td>
+                                    <td className="py-1.5 pe-3">{yesNo(a.season_ticket)}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            );
+        }
         if (selected === 'classes-catalog') {
             return (
                 <div className="overflow-x-auto">
@@ -1250,7 +1330,8 @@ export default function Index({
                             <tr className="text-left text-xs uppercase text-ts-muted">
                                 <th className="py-1 pe-3">#</th>
                                 <th className="py-1 pe-3">Όνομα</th>
-                                <th className="py-1">Άθλημα</th>
+                                <th className="py-1 pe-3">Άθλημα</th>
+                                <th className="py-1">Κατηγορία</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -1258,12 +1339,13 @@ export default function Index({
                                 <tr key={c.id} className="border-t border-ts-border">
                                     <td className="py-1.5 pe-3">{i + 1}</td>
                                     <td className="py-1.5 pe-3">{c.name}</td>
-                                    <td className="py-1.5">{c.sport || '—'}</td>
+                                    <td className="py-1.5 pe-3">{c.sport || '—'}</td>
+                                    <td className="py-1.5">{c.age_group || '—'}</td>
                                 </tr>
                             ))}
                             {!filteredClasses.length && (
                                 <tr>
-                                    <td colSpan={3} className="py-8 text-center text-ts-muted">
+                                    <td colSpan={4} className="py-8 text-center text-ts-muted">
                                         Δεν βρέθηκαν τμήματα.
                                     </td>
                                 </tr>
@@ -1321,6 +1403,21 @@ export default function Index({
         if (selected === 'registration-apps') {
             return (
                 <div className="overflow-x-auto">
+                    <div className="mb-2 flex justify-end">
+                        <button
+                            type="button"
+                            className="rounded-md border border-rose-200 px-3 py-1 text-sm text-rose-700"
+                            onClick={() => {
+                                if (confirm('Διαγραφή όλων των αιτήσεων;')) {
+                                    router.post(route('admin.prints.applications.destroy-all'), {
+                                        ids: filteredApps.map((app) => app.id),
+                                    });
+                                }
+                            }}
+                        >
+                            Διαγραφή όλων
+                        </button>
+                    </div>
                     <table className="min-w-full text-sm">
                         <thead>
                             <tr className="text-left text-xs uppercase text-ts-muted">
@@ -1331,7 +1428,8 @@ export default function Index({
                                 <th className="py-1 pe-3">Τμήμα</th>
                                 <th className="py-1 pe-3">Τύπος</th>
                                 <th className="py-1 pe-3">Κατάσταση</th>
-                                <th className="py-1">Ημ/νία</th>
+                                <th className="py-1 pe-3">Ημ/νία</th>
+                                <th className="py-1">Ενέργειες</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -1354,18 +1452,33 @@ export default function Index({
                                         <td className="py-1.5 pe-3">{cls?.name || '—'}</td>
                                         <td className="py-1.5 pe-3">{app.kind || app.type || '—'}</td>
                                         <td className="py-1.5 pe-3">{app.status || '—'}</td>
-                                        <td className="py-1.5">
+                                        <td className="py-1.5 pe-3">
                                             {String(app.created_at || app.createdAt || '').slice(
                                                 0,
                                                 10,
                                             ) || '—'}
+                                        </td>
+                                        <td className="py-1.5">
+                                            <button
+                                                type="button"
+                                                className="text-rose-600"
+                                                onClick={() => {
+                                                    if (confirm('Διαγραφή αίτησης;')) {
+                                                        router.delete(
+                                                            route('admin.prints.applications.destroy', app.id),
+                                                        );
+                                                    }
+                                                }}
+                                            >
+                                                Διαγραφή
+                                            </button>
                                         </td>
                                     </tr>
                                 );
                             })}
                             {!filteredApps.length && (
                                 <tr>
-                                    <td colSpan={8} className="py-8 text-center text-ts-muted">
+                                    <td colSpan={9} className="py-8 text-center text-ts-muted">
                                         Δεν βρέθηκαν αιτήσεις
                                         {!registrationApplications?.length
                                             ? ' (λείπουν δεδομένα registrationApplications από τον server).'
@@ -1385,8 +1498,11 @@ export default function Index({
                         <thead>
                             <tr className="text-left text-xs uppercase text-ts-muted">
                                 <th className="py-1 pe-3">#</th>
-                                <th className="py-1 pe-3">Ημ/νία</th>
+                                <th className="py-1 pe-3">Ημερομηνία</th>
                                 <th className="py-1 pe-3">Αθλητής</th>
+                                <th className="py-1 pe-3">Άθλημα</th>
+                                <th className="py-1 pe-3">Τμήμα</th>
+                                <th className="py-1 pe-3">Περίοδος</th>
                                 <th className="py-1 pe-3">Τύπος</th>
                                 <th className="py-1 pe-3">Ποσό</th>
                                 <th className="py-1 pe-3">Τρόπος</th>
@@ -1410,6 +1526,11 @@ export default function Index({
                                                 ? `${athlete.last_name} ${athlete.first_name}`
                                                 : '—'}
                                         </td>
+                                        <td className="py-1.5 pe-3">{athlete?.sport || '—'}</td>
+                                        <td className="py-1.5 pe-3">{athlete?.class_names || '—'}</td>
+                                        <td className="py-1.5 pe-3">
+                                            {tx.month || '—'}/{tx.year || '—'}
+                                        </td>
                                         <td className="py-1.5 pe-3">
                                             {tx.type === 'charge' ? 'Χρέωση' : 'Πληρωμή'}
                                         </td>
@@ -1424,7 +1545,7 @@ export default function Index({
                             {!filteredPeriodTransactions.length && (
                                 <tr>
                                     <td
-                                        colSpan={7}
+                                        colSpan={10}
                                         className="py-8 text-center text-ts-muted"
                                     >
                                         Δεν βρέθηκαν κινήσεις με αυτά τα φίλτρα.
@@ -1438,10 +1559,72 @@ export default function Index({
         }
         if (selected === 'finance-report') {
             return (
-                <p className="py-8 text-center text-sm text-ts-muted">
-                    Οικονομική αναφορά χωρίς φίλτρα. Τα συγκεντρωτικά ποσά θα εμφανιστούν όταν
-                    παρέχονται έσοδα/έξοδα από τον server.
-                </p>
+                <div className="grid gap-3 sm:grid-cols-3">
+                    <div className="rounded-lg border border-ts-border p-3">
+                        <div className="text-xs text-ts-muted">Έσοδα</div>
+                        <div className="text-lg font-semibold">{financeSummary.income ?? 0} €</div>
+                    </div>
+                    <div className="rounded-lg border border-ts-border p-3">
+                        <div className="text-xs text-ts-muted">Έξοδα</div>
+                        <div className="text-lg font-semibold">{financeSummary.expense ?? 0} €</div>
+                    </div>
+                    <div className="rounded-lg border border-ts-border p-3">
+                        <div className="text-xs text-ts-muted">Υπόλοιπο</div>
+                        <div className="text-lg font-semibold">{financeSummary.balance ?? 0} €</div>
+                    </div>
+                </div>
+            );
+        }
+        if (selected === 'medical-data') {
+            return (
+                <div className="overflow-x-auto">
+                    <table className="min-w-full text-sm">
+                        <thead>
+                            <tr className="text-left text-xs uppercase text-ts-muted">
+                                <th className="py-1 pe-3">Επώνυμο</th>
+                                <th className="py-1 pe-3">Όνομα</th>
+                                <th className="py-1 pe-3">Κάρτα υγείας</th>
+                                <th className="py-1">Τμήμα</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {filtered.map((a) => (
+                                <tr key={a.id} className="border-t border-ts-border">
+                                    <td className="py-1.5 pe-3">{a.last_name}</td>
+                                    <td className="py-1.5 pe-3">{a.first_name}</td>
+                                    <td className="py-1.5 pe-3">{a.health_card ? 'Ναι' : 'Όχι'}</td>
+                                    <td className="py-1.5">{a.class_names || '—'}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            );
+        }
+        if (selected === 'charges-payments') {
+            return (
+                <div className="overflow-x-auto">
+                    <table className="min-w-full text-sm">
+                        <thead>
+                            <tr className="text-left text-xs uppercase text-ts-muted">
+                                <th className="py-1 pe-3">Αθλητής</th>
+                                <th className="py-1 pe-3">Ποσό</th>
+                                <th className="py-1">Κατάσταση</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {filtered.map((a) => (
+                                <tr key={a.id} className="border-t border-ts-border">
+                                    <td className="py-1.5 pe-3">
+                                        {a.last_name} {a.first_name}
+                                    </td>
+                                    <td className="py-1.5 pe-3">{a.month_remaining ?? a.balance ?? 0}</td>
+                                    <td className="py-1.5">{a.month_pay_status_label || '—'}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
             );
         }
         if (selected === 'progress-report') {
@@ -1500,6 +1683,7 @@ export default function Index({
                 }}
             >
                 <option value="">{allLabel}</option>
+                <option value="__none__">Χωρίς τμήμα</option>
                 {teamOptions.map((c) => (
                     <option key={c.id} value={c.id}>
                         {c.name}
@@ -2159,6 +2343,18 @@ export default function Index({
                     <>
                         {sportSelect}
                         {teamSelect()}
+                        {genderSelect}
+                        <FilterRow label="Ενεργοί">
+                            <select
+                                className={inputCls}
+                                value={active}
+                                onChange={(e) => setActive(e.target.value)}
+                            >
+                                <option value="">Όλα</option>
+                                <option value="yes">Ενεργοί</option>
+                                <option value="no">Ανενεργοί</option>
+                            </select>
+                        </FilterRow>
                     </>
                 );
 
@@ -2169,6 +2365,7 @@ export default function Index({
                 return (
                     <>
                         {sportSelect}
+                        {teamSelect()}
                         <FilterRow label="Κατάσταση">
                             <select
                                 className={inputCls}

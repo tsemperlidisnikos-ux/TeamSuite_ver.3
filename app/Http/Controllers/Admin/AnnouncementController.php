@@ -306,7 +306,9 @@ class AnnouncementController extends Controller
             'title' => $data['title'],
             'body' => $data['body'],
             'audience' => $audience,
-            'published_at' => $publish ? now() : null,
+            'published_at' => $publish
+                ? (! empty($data['published_at']) ? $data['published_at'] : now())
+                : null,
             'meta' => $meta,
         ]);
 
@@ -414,9 +416,11 @@ class AnnouncementController extends Controller
 
         if (array_key_exists('publish', $data)) {
             if ($publish && ! $row->published_at) {
-                $row->published_at = now();
+                $row->published_at = ! empty($data['published_at']) ? $data['published_at'] : now();
             } elseif (! $publish) {
                 $row->published_at = null;
+            } elseif ($publish && ! empty($data['published_at'])) {
+                $row->published_at = $data['published_at'];
             }
         }
 
@@ -573,6 +577,7 @@ class AnnouncementController extends Controller
             'custom_charge_filter' => ['nullable', 'string', 'in:yes,no'],
             'clothing_package_id' => ['nullable', 'string', 'max:64'],
             'publish' => ['boolean'],
+            'published_at' => ['nullable', 'date'],
             'send_email' => ['boolean'],
             'send_sms' => ['boolean'],
             'send_push' => ['boolean'],

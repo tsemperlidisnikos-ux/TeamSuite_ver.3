@@ -1,7 +1,14 @@
-import ResourceForm from '@/Components/ResourceForm';
+import Modal from '@/Components/Modal';
 import AdminLayout from '@/Layouts/AdminLayout';
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
+
+const field =
+    'w-full rounded-md border border-ts-border bg-ts-surface px-2 py-1.5 text-sm text-ts-fg';
+const btnPrimary =
+    'rounded-md bg-ts-accent px-3 py-1.5 text-sm text-ts-accent-fg hover:bg-ts-accent-hover';
+const btnSecondary =
+    'rounded-md border border-ts-border px-3 py-1.5 text-sm hover:bg-ts-hover';
 
 function initials(name) {
     return String(name || '')
@@ -15,29 +22,52 @@ function initials(name) {
 export default function Index({
     title = 'Συμβεβλημένες Επιχειρήσεις',
     subtitle = 'Αποκλειστικές προσφορές και προνόμια για τα μέλη του συλλόγου μας.',
-    createLabel = '+ Νέος συνεργάτης',
-    fields,
-    items,
+    partners = [],
+    categories = [],
     routes,
     emptyMessage = 'Δεν υπάρχουν συνεργάτες ακόμη.',
 }) {
     const flash = usePage().props.flash;
     const [tab, setTab] = useState('all');
-    const [showCreate, setShowCreate] = useState(false);
-    const rows = items?.data ?? [];
+    const [category, setCategory] = useState('');
+    const [formOpen, setFormOpen] = useState(false);
+    const [editing, setEditing] = useState(null);
+    const [offerFor, setOfferFor] = useState(null);
+    const [viewOffer, setViewOffer] = useState(null);
+    const form = useForm({
+        name: '',
+        category: '',
+        address: '',
+        url: '',
+        status: 'active',
+    });
+    const offerForm = useForm({ title: '', discount: '', terms: '' });
 
     const filtered = useMemo(() => {
-        if (tab === 'offers') {
-            return rows.filter((r) => (r.contact || '').toLowerCase().includes('προσφορ'));
-        }
-        if (tab === 'recent') {
-            return [...rows].slice(0, 6);
-        }
+        let rows = partners;
+        if (category) rows = rows.filter((r) => r.category === category);
+        if (tab === 'offers') rows = rows.filter((r) => (r.offers || []).length > 0);
+        if (tab === 'recent') rows = [...rows].slice(0, 6);
         return rows;
-    }, [rows, tab]);
+    }, [partners, tab, category]);
 
-    const from = filtered.length ? 1 : 0;
-    const to = filtered.length;
+    const openCreate = () => {
+        setEditing(null);
+        form.setData({ name: '', category: '', address: '', url: '', status: 'active' });
+        setFormOpen(true);
+    };
+
+    const openEdit = (row) => {
+        setEditing(row);
+        form.setData({
+            name: row.name || '',
+            category: row.category || '',
+            address: row.address || '',
+            url: row.url || '',
+            status: row.status || 'active',
+        });
+        setFormOpen(true);
+    };
 
     return (
         <AdminLayout title={title}>
@@ -53,12 +83,8 @@ export default function Index({
                     <h2 className="text-xl font-semibold text-ts-fg">{title}</h2>
                     <p className="text-sm text-ts-muted">{subtitle}</p>
                 </div>
-                <button
-                    type="button"
-                    onClick={() => setShowCreate((v) => !v)}
-                    className="rounded-md bg-ts-accent px-3 py-1.5 text-sm text-ts-accent-fg"
-                >
-                    {createLabel}
+                <button type="button" className={btnPrimary} onClick={openCreate}>
+                    + Νέος συνεργάτης
                 </button>
             </div>
 
@@ -74,47 +100,31 @@ export default function Index({
                             type="button"
                             onClick={() => setTab(id)}
                             className={`px-3 py-2 text-sm ${
-                                tab === id
-                                    ? 'border-b-2 border-ts-accent font-medium text-ts-accent'
-                                    : 'text-ts-muted hover:text-ts-fg'
+                                tab === id ? 'border-b-2 border-ts-accent font-medium text-ts-accent' : 'text-ts-muted hover:text-ts-fg'
                             }`}
                         >
                             {label}
                         </button>
                     ))}
                 </div>
-                <select
-                    className="rounded-md border border-ts-border bg-ts-surface px-2 py-1.5 text-sm"
-                    defaultValue=""
-                    aria-label="Κατηγορία"
-                >
+                <select className={field} value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Κατηγορία">
                     <option value="">Όλες οι κατηγορίες</option>
+                    {categories.map((c) => (
+                        <option key={c} value={c}>
+                            {c}
+                        </option>
+                    ))}
                 </select>
             </div>
 
-            {showCreate && (
-                <ResourceForm
-                    fields={fields}
-                    storeRoute={routes.store}
-                    submitLabel="Αποθήκευση"
-                    formTitle="Νέος συνεργάτης"
-                />
-            )}
-
             {!filtered.length ? (
-                <p className="rounded-lg border border-ts-border bg-ts-surface px-4 py-8 text-center text-sm text-ts-muted">
-                    {emptyMessage}
-                </p>
+                <p className="rounded-lg border border-ts-border bg-ts-surface px-4 py-8 text-center text-sm text-ts-muted">{emptyMessage}</p>
             ) : (
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     {filtered.map((row) => {
-                        const category = (row.contact || 'ΣΥΝΕΡΓΑΤΗΣ').split(/[|/·]/)[0].trim();
-                        const offer = row.contact || 'Προσφορά για μέλη';
+                        const offer = row.offers?.[0];
                         return (
-                            <article
-                                key={row.id}
-                                className="rounded-lg border border-ts-border bg-ts-surface p-4"
-                            >
+                            <article key={row.id} className="rounded-lg border border-ts-border bg-ts-surface p-4">
                                 <div className="mb-2 flex items-start justify-between gap-2">
                                     <div className="flex items-center gap-2">
                                         <span className="flex h-9 w-9 items-center justify-center rounded bg-slate-100 text-xs font-semibold text-ts-muted">
@@ -122,39 +132,39 @@ export default function Index({
                                         </span>
                                         <div>
                                             <p className="text-[10px] font-semibold uppercase tracking-wide text-ts-muted">
-                                                {category}
+                                                {row.category || 'ΣΥΝΕΡΓΑΤΗΣ'}
                                             </p>
                                             <h3 className="font-semibold text-ts-fg">{row.name}</h3>
                                         </div>
                                     </div>
-                                    <span className="text-ts-muted" aria-hidden>
-                                        ★
-                                    </span>
-                                </div>
-                                <div className="rounded-md bg-sky-50 px-3 py-2 text-sm text-sky-900">
-                                    <p>{offer}</p>
-                                    <p className="text-xs text-sky-700/80">Ισχύει για όλα τα μέλη</p>
-                                </div>
-                                <div className="mt-3 flex flex-wrap gap-3 text-sm">
-                                    <button type="button" className="text-amber-700">
-                                        Προβολή προσφοράς →
-                                    </button>
                                     <button
                                         type="button"
-                                        className="text-ts-muted"
-                                        onClick={() => {
-                                            /* inline edit via resource patch not shown here */
-                                        }}
+                                        className={row.favorite ? 'text-amber-500' : 'text-ts-muted'}
+                                        aria-label="Αγαπημένο"
+                                        onClick={() => router.post(route('admin.partners.favorite', row.id))}
                                     >
+                                        ★
+                                    </button>
+                                </div>
+                                <div className="rounded-md bg-sky-50 px-3 py-2 text-sm text-sky-900">
+                                    <p>{offer?.title || 'Προσφορά για μέλη'}</p>
+                                    <p className="text-xs text-sky-700/80">{offer?.discount || 'Ισχύει για όλα τα μέλη'}</p>
+                                </div>
+                                <div className="mt-3 flex flex-wrap gap-3 text-sm">
+                                    <button type="button" className="text-amber-700" onClick={() => setViewOffer(offer || { title: 'Καμία προσφορά' })}>
+                                        Προβολή προσφοράς →
+                                    </button>
+                                    <button type="button" className="text-ts-accent" onClick={() => { setOfferFor(row); offerForm.reset(); }}>
+                                        Προσφορά συνεργάτη
+                                    </button>
+                                    <button type="button" className="text-ts-muted" onClick={() => openEdit(row)}>
                                         Επεξεργασία
                                     </button>
                                     <button
                                         type="button"
                                         className="text-rose-600"
                                         onClick={() => {
-                                            if (confirm('Διαγραφή συνεργάτη;')) {
-                                                router.delete(route(routes.destroy, row.id));
-                                            }
+                                            if (confirm('Διαγραφή συνεργάτη;')) router.delete(route(routes.destroy, row.id));
                                         }}
                                     >
                                         Διαγραφή
@@ -166,11 +176,95 @@ export default function Index({
                 </div>
             )}
 
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm text-ts-muted">
-                <span>
-                    Εμφάνιση {from}-{to} από {rows.length} συνεργάτες
-                </span>
-            </div>
+            <Modal show={formOpen} onClose={() => setFormOpen(false)}>
+                <form
+                    className="space-y-3 p-4"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        const options = { onSuccess: () => setFormOpen(false) };
+                        if (editing) form.patch(route(routes.update, editing.id), options);
+                        else form.post(route(routes.store), options);
+                    }}
+                >
+                    <h3 className="text-base font-semibold">{editing ? 'Επεξεργασία συνεργάτη' : 'Νέος συνεργάτης'}</h3>
+                    <label className="block text-xs text-ts-muted">
+                        Όνομα
+                        <input required className={`mt-1 ${field}`} value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} />
+                    </label>
+                    <label className="block text-xs text-ts-muted">
+                        Κατηγορία
+                        <input className={`mt-1 ${field}`} value={form.data.category} onChange={(e) => form.setData('category', e.target.value)} />
+                    </label>
+                    <label className="block text-xs text-ts-muted">
+                        Διεύθυνση
+                        <input className={`mt-1 ${field}`} value={form.data.address} onChange={(e) => form.setData('address', e.target.value)} />
+                    </label>
+                    <label className="block text-xs text-ts-muted">
+                        URL
+                        <input className={`mt-1 ${field}`} value={form.data.url} onChange={(e) => form.setData('url', e.target.value)} />
+                    </label>
+                    <label className="block text-xs text-ts-muted">
+                        Κατάσταση
+                        <select className={`mt-1 ${field}`} value={form.data.status} onChange={(e) => form.setData('status', e.target.value)}>
+                            <option value="active">Ενεργός</option>
+                            <option value="inactive">Ανενεργός</option>
+                        </select>
+                    </label>
+                    <div className="flex justify-end gap-2">
+                        <button type="button" className={btnSecondary} onClick={() => setFormOpen(false)}>
+                            Άκυρο
+                        </button>
+                        <button type="submit" className={btnPrimary}>
+                            Αποθήκευση
+                        </button>
+                    </div>
+                </form>
+            </Modal>
+
+            <Modal show={!!offerFor} onClose={() => setOfferFor(null)}>
+                <form
+                    className="space-y-3 p-4"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        offerForm.post(route('admin.partners.offers.store', offerFor.id), {
+                            onSuccess: () => setOfferFor(null),
+                        });
+                    }}
+                >
+                    <h3 className="text-base font-semibold">Προσφορά συνεργάτη</h3>
+                    <label className="block text-xs text-ts-muted">
+                        Τίτλος προσφοράς
+                        <input required className={`mt-1 ${field}`} value={offerForm.data.title} onChange={(e) => offerForm.setData('title', e.target.value)} />
+                    </label>
+                    <label className="block text-xs text-ts-muted">
+                        Έκπτωση
+                        <input className={`mt-1 ${field}`} value={offerForm.data.discount} onChange={(e) => offerForm.setData('discount', e.target.value)} />
+                    </label>
+                    <label className="block text-xs text-ts-muted">
+                        Όροι
+                        <textarea className={`mt-1 ${field}`} value={offerForm.data.terms} onChange={(e) => offerForm.setData('terms', e.target.value)} />
+                    </label>
+                    <div className="flex justify-end gap-2">
+                        <button type="button" className={btnSecondary} onClick={() => setOfferFor(null)}>
+                            Άκυρο
+                        </button>
+                        <button type="submit" className={btnPrimary}>
+                            Αποθήκευση
+                        </button>
+                    </div>
+                </form>
+            </Modal>
+
+            <Modal show={!!viewOffer} onClose={() => setViewOffer(null)}>
+                <div className="space-y-2 p-4">
+                    <h3 className="text-base font-semibold">{viewOffer?.title}</h3>
+                    <p className="text-sm">{viewOffer?.discount}</p>
+                    <p className="text-sm text-ts-muted">{viewOffer?.terms}</p>
+                    <button type="button" className={btnSecondary} onClick={() => setViewOffer(null)}>
+                        Κλείσιμο
+                    </button>
+                </div>
+            </Modal>
         </AdminLayout>
     );
 }

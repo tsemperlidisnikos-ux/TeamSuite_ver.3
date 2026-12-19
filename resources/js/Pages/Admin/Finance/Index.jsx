@@ -167,6 +167,8 @@ const PAYMENT_METHOD_OPTIONS = [
     { value: 'pos', label: 'POS' },
     { value: 'transfer', label: 'Κατάθεση' },
     { value: 'viva', label: 'VIVA' },
+    { value: 'eurobank', label: 'Eurobank' },
+    { value: 'stripe', label: 'Stripe' },
     { value: 'other', label: 'Άλλο' },
 ];
 
@@ -254,6 +256,8 @@ function EntryForm({
     sportOptions = [],
     accounts = [],
     coachOptions = [],
+    registryPeople = [],
+    descriptionOptions = [],
 }) {
     const today = new Date().toISOString().slice(0, 10);
     const isCoachExpense = subcategory === COACH_EXPENSE_SUBCATEGORY;
@@ -263,6 +267,11 @@ function EntryForm({
         subcategory: subcategory || categories[0] || '',
         description: '',
         person_name: '',
+        surname: '',
+        first_name: '',
+        registry_id: '',
+        subscription_period: today.slice(0, 7),
+        documents: [],
         coach_id: '',
         occurred_on: today,
         club_name: '',
@@ -284,11 +293,16 @@ function EntryForm({
                 }));
                 form.post(route(routeName), {
                     preserveScroll: true,
+                    forceFormData: true,
                     onSuccess: () =>
                         form.reset(
                             'amount',
                             'description',
                             'person_name',
+                            'surname',
+                            'first_name',
+                            'registry_id',
+                            'documents',
                             'coach_id',
                             'notes',
                             'cash_account_id',
@@ -374,28 +388,97 @@ function EntryForm({
                         required
                     />
                 </TitleAnalysisRow>
+                {routeName.includes('revenues') ? (
+                    <TitleAnalysisRow title="Μήνας συνδρομής" htmlFor="entry-period">
+                        <input
+                            id="entry-period"
+                            type="month"
+                            className={inputClass}
+                            value={form.data.subscription_period}
+                            onChange={(e) => form.setData('subscription_period', e.target.value)}
+                        />
+                    </TitleAnalysisRow>
+                ) : null}
                 <TitleAnalysisRow title="Περιγραφή" htmlFor="entry-description">
-                    <input
+                    <select
                         id="entry-description"
-                        type="text"
                         className={inputClass}
-                        placeholder={isCoachExpense ? 'π.χ. ΜΗΝΙΑΙΟΣ ΜΙΣΘΟΣ' : 'π.χ. Χορηγία'}
                         value={form.data.description}
                         onChange={(e) => form.setData('description', e.target.value)}
                         required
-                    />
+                    >
+                        <option value="">Επιλέξτε περιγραφή...</option>
+                        {[subcategory, ...(descriptionOptions || [])]
+                            .filter(Boolean)
+                            .filter((item, index, list) => list.indexOf(item) === index)
+                            .map((item) => (
+                                <option key={item} value={item}>
+                                    {item}
+                                </option>
+                            ))}
+                    </select>
                 </TitleAnalysisRow>
                 {!isCoachExpense ? (
-                    <TitleAnalysisRow title="Ονοματεπώνυμο" htmlFor="entry-person">
-                        <input
-                            id="entry-person"
-                            type="text"
-                            className={inputClass}
-                            placeholder="ΕΠΩΝΥΜΟ ΟΝΟΜΑ"
-                            value={form.data.person_name}
-                            onChange={(e) => form.setData('person_name', e.target.value)}
-                        />
-                    </TitleAnalysisRow>
+                    <>
+                        <TitleAnalysisRow title="Από μητρώο" htmlFor="entry-registry">
+                            <select
+                                id="entry-registry"
+                                className={inputClass}
+                                value={form.data.registry_id}
+                                onChange={(e) => {
+                                    const person = (registryPeople || []).find(
+                                        (item) => item.id === e.target.value,
+                                    );
+                                    form.setData({
+                                        ...form.data,
+                                        registry_id: e.target.value,
+                                        surname: person?.last_name || '',
+                                        first_name: person?.first_name || '',
+                                        person_name: person
+                                            ? `${person.last_name} ${person.first_name}`.trim()
+                                            : '',
+                                    });
+                                }}
+                            >
+                                <option value="">Επιλέξτε από μητρώο...</option>
+                                {(registryPeople || []).map((person) => (
+                                    <option key={person.id} value={person.id}>
+                                        {person.last_name} {person.first_name}
+                                    </option>
+                                ))}
+                            </select>
+                        </TitleAnalysisRow>
+                        <TitleAnalysisRow title="Επώνυμο" htmlFor="entry-surname">
+                            <input
+                                id="entry-surname"
+                                className={inputClass}
+                                value={form.data.surname}
+                                onChange={(e) => {
+                                    form.setData({
+                                        ...form.data,
+                                        surname: e.target.value,
+                                        registry_id: '',
+                                        person_name: `${e.target.value} ${form.data.first_name}`.trim(),
+                                    });
+                                }}
+                            />
+                        </TitleAnalysisRow>
+                        <TitleAnalysisRow title="Όνομα" htmlFor="entry-firstname">
+                            <input
+                                id="entry-firstname"
+                                className={inputClass}
+                                value={form.data.first_name}
+                                onChange={(e) => {
+                                    form.setData({
+                                        ...form.data,
+                                        first_name: e.target.value,
+                                        registry_id: '',
+                                        person_name: `${form.data.surname} ${e.target.value}`.trim(),
+                                    });
+                                }}
+                            />
+                        </TitleAnalysisRow>
+                    </>
                 ) : null}
                 <TitleAnalysisRow title="Τρόπος πληρωμής" htmlFor="entry-method">
                     <select
@@ -465,6 +548,18 @@ function EntryForm({
                         className={inputClass}
                         value={form.data.notes}
                         onChange={(e) => form.setData('notes', e.target.value)}
+                    />
+                </TitleAnalysisRow>
+                <TitleAnalysisRow title="Παραστατικό" htmlFor="entry-file">
+                    <input
+                        id="entry-file"
+                        type="file"
+                        accept=".pdf,.jpg,.jpeg,.png"
+                        multiple
+                        className={inputClass}
+                        onChange={(e) =>
+                            form.setData('documents', Array.from(e.target.files || []).slice(0, 2))
+                        }
                     />
                 </TitleAnalysisRow>
             </TitleAnalysisTable>
@@ -702,6 +797,21 @@ function AnalysisPanel({ analysis, date, onDateChange }) {
                     </p>
                 )}
 
+                {(day.uncollectedToday || []).length > 0 ? (
+                    <div className="mt-4 rounded-lg border border-rose-200 bg-rose-50/50 p-3">
+                        <h4 className="text-sm font-semibold text-ts-fg">
+                            Ενοικιάσεις σήμερα χωρίς είσπραξη
+                        </h4>
+                        <ul className="mt-2 list-disc space-y-1 ps-5 text-sm text-ts-fg-soft">
+                            {(day.uncollectedToday || []).map((row) => (
+                                <li key={row.id}>
+                                    {row.label} · {euro(row.amount)} €
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                ) : null}
+
                 {(day.missingReceipts || []).length > 0 ? (
                     <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50/50 p-3 dark:border-amber-900/40 dark:bg-amber-950/20">
                         <h4 className="text-sm font-semibold text-ts-fg">Εισπράξεις χωρίς απόδειξη</h4>
@@ -762,16 +872,47 @@ function RevenuesPanel({
     sportOptions = [],
     accounts = [],
     showAthleteSubscriptions = true,
+    registryPeople = [],
 }) {
     const isAthletePayments = subcategory === ATHLETE_SUBSCRIPTIONS;
     const [search, setSearch] = useState('');
+    const [descriptionFilter, setDescriptionFilter] = useState('');
+    const [dateFrom, setDateFrom] = useState('');
+    const [dateTo, setDateTo] = useState('');
+    const [editing, setEditing] = useState(null);
     useEffect(() => {
         setSearch('');
+        setDescriptionFilter('');
+        setDateFrom('');
+        setDateTo('');
     }, [subcategory]);
 
+    const descriptionOptions = useMemo(
+        () =>
+            [...new Set((rows || []).map((row) => row.rawDescription || row.description).filter(Boolean))],
+        [rows],
+    );
     const filteredRows = useMemo(
-        () => (rows || []).filter((row) => matchesEntrySearch(row, search)),
-        [rows, search],
+        () =>
+            (rows || []).filter((row) => {
+                if (!matchesEntrySearch(row, search)) {
+                    return false;
+                }
+                if (
+                    descriptionFilter &&
+                    (row.rawDescription || row.description) !== descriptionFilter
+                ) {
+                    return false;
+                }
+                if (dateFrom && String(row.date || '') < dateFrom) {
+                    return false;
+                }
+                if (dateTo && String(row.date || '') > dateTo) {
+                    return false;
+                }
+                return true;
+            }),
+        [rows, search, descriptionFilter, dateFrom, dateTo],
     );
     const total = filteredRows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
 
@@ -822,6 +963,8 @@ function RevenuesPanel({
                         associationOptions={associationOptions}
                         sportOptions={sportOptions}
                         accounts={accounts}
+                        registryPeople={registryPeople}
+                        descriptionOptions={descriptionOptions}
                     />
                 </Card>
             )}
@@ -833,6 +976,41 @@ function RevenuesPanel({
                 onSearchChange={setSearch}
                 onPrint={() => window.print()}
             />
+            <div className="mb-3 grid gap-2 md:grid-cols-3">
+                <label className="text-sm text-ts-muted">
+                    Περιγραφή
+                    <select
+                        className={`${inputClass} mt-1`}
+                        value={descriptionFilter}
+                        onChange={(e) => setDescriptionFilter(e.target.value)}
+                    >
+                        <option value="">Όλες</option>
+                        {descriptionOptions.map((item) => (
+                            <option key={item} value={item}>
+                                {item}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+                <label className="text-sm text-ts-muted">
+                    Από
+                    <input
+                        type="date"
+                        className={`${inputClass} mt-1`}
+                        value={dateFrom}
+                        onChange={(e) => setDateFrom(e.target.value)}
+                    />
+                </label>
+                <label className="text-sm text-ts-muted">
+                    Έως
+                    <input
+                        type="date"
+                        className={`${inputClass} mt-1`}
+                        value={dateTo}
+                        onChange={(e) => setDateTo(e.target.value)}
+                    />
+                </label>
+            </div>
             <DataTable
                 columns={[
                     { key: 'date', label: 'Ημερομηνία', render: (row) => formatDate(row.date) },
@@ -850,6 +1028,35 @@ function RevenuesPanel({
                     { key: 'sport', label: 'Άθλημα', render: (row) => row.sport || '—' },
                     { key: 'period', label: 'Περίοδος', render: (row) => row.period || '—' },
                     { key: 'amount', label: 'Ποσό', render: (row) => `${euro(row.amount)} €` },
+                    {
+                        key: 'actions',
+                        label: '',
+                        render: (row) =>
+                            row.source === 'payment' ? null : (
+                                <div className="flex justify-end gap-2">
+                                    <button
+                                        type="button"
+                                        className="text-sky-600 hover:underline"
+                                        onClick={() => setEditing(row)}
+                                    >
+                                        Ανάλυση / Διόρθωση
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="text-rose-600 hover:underline"
+                                        onClick={() => {
+                                            if (confirm('Διαγραφή εσόδου;')) {
+                                                router.delete(route('admin.finance.revenues.destroy', row.id), {
+                                                    preserveScroll: true,
+                                                });
+                                            }
+                                        }}
+                                    >
+                                        Διαγραφή
+                                    </button>
+                                </div>
+                            ),
+                    },
                 ]}
                 rows={filteredRows}
                 emptyMessage={
@@ -858,6 +1065,87 @@ function RevenuesPanel({
                         : 'Δεν υπάρχουν εγγραφές για αυτή την υποκατηγορία.'
                 }
             />
+            {editing ? (
+                <EntryEditModal
+                    row={editing}
+                    updateRoute="admin.finance.revenues.update"
+                    onClose={() => setEditing(null)}
+                />
+            ) : null}
+        </div>
+    );
+}
+
+function EntryEditModal({ row, updateRoute, onClose }) {
+    const form = useForm({
+        amount: row.amount ?? '',
+        description: row.rawDescription || row.description || '',
+        occurred_on: row.date || '',
+        person_name: row.personName || '',
+        notes: row.notes || '',
+    });
+
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <form
+                className="w-full max-w-md space-y-3 rounded-lg border border-ts-border bg-ts-surface p-4"
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    form.patch(route(updateRoute, row.id), {
+                        preserveScroll: true,
+                        onSuccess: onClose,
+                    });
+                }}
+            >
+                <h3 className="text-base font-semibold text-ts-fg">Ανάλυση / Διόρθωση</h3>
+                <label className="block text-sm text-ts-muted">
+                    Περιγραφή
+                    <input
+                        className={`${inputClass} mt-1`}
+                        value={form.data.description}
+                        onChange={(e) => form.setData('description', e.target.value)}
+                    />
+                </label>
+                <label className="block text-sm text-ts-muted">
+                    Ονοματεπώνυμο
+                    <input
+                        className={`${inputClass} mt-1`}
+                        value={form.data.person_name}
+                        onChange={(e) => form.setData('person_name', e.target.value)}
+                    />
+                </label>
+                <label className="block text-sm text-ts-muted">
+                    Ημερομηνία
+                    <input
+                        type="date"
+                        className={`${inputClass} mt-1`}
+                        value={form.data.occurred_on}
+                        onChange={(e) => form.setData('occurred_on', e.target.value)}
+                    />
+                </label>
+                <label className="block text-sm text-ts-muted">
+                    Ποσό
+                    <input
+                        type="number"
+                        step="0.01"
+                        className={`${inputClass} mt-1`}
+                        value={form.data.amount}
+                        onChange={(e) => form.setData('amount', e.target.value)}
+                    />
+                </label>
+                <div className="flex justify-end gap-2">
+                    <button type="button" className="rounded-md border border-ts-border px-3 py-2 text-sm" onClick={onClose}>
+                        Άκυρο
+                    </button>
+                    <button
+                        type="submit"
+                        className="rounded-md bg-ts-accent px-3 py-2 text-sm text-ts-accent-fg"
+                        disabled={form.processing}
+                    >
+                        Αποθήκευση
+                    </button>
+                </div>
+            </form>
         </div>
     );
 }
@@ -1216,17 +1504,48 @@ function ExpensesPanel({
     sportOptions = [],
     accounts = [],
     coachOptions = [],
+    registryPeople = [],
 }) {
     const isMatchForm = subcategory === 'ΑΓΩΝΕΣ';
     const isCoachExpense = subcategory === COACH_EXPENSE_SUBCATEGORY;
     const [search, setSearch] = useState('');
+    const [descriptionFilter, setDescriptionFilter] = useState('');
+    const [dateFrom, setDateFrom] = useState('');
+    const [dateTo, setDateTo] = useState('');
+    const [editing, setEditing] = useState(null);
     useEffect(() => {
         setSearch('');
+        setDescriptionFilter('');
+        setDateFrom('');
+        setDateTo('');
     }, [subcategory]);
 
+    const descriptionOptions = useMemo(
+        () =>
+            [...new Set((rows || []).map((row) => row.rawDescription || row.description).filter(Boolean))],
+        [rows],
+    );
     const filteredRows = useMemo(
-        () => (rows || []).filter((row) => matchesEntrySearch(row, search)),
-        [rows, search],
+        () =>
+            (rows || []).filter((row) => {
+                if (!matchesEntrySearch(row, search)) {
+                    return false;
+                }
+                if (
+                    descriptionFilter &&
+                    (row.rawDescription || row.description) !== descriptionFilter
+                ) {
+                    return false;
+                }
+                if (dateFrom && String(row.date || '') < dateFrom) {
+                    return false;
+                }
+                if (dateTo && String(row.date || '') > dateTo) {
+                    return false;
+                }
+                return true;
+            }),
+        [rows, search, descriptionFilter, dateFrom, dateTo],
     );
     const total = filteredRows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
 
@@ -1265,6 +1584,34 @@ function ExpensesPanel({
             key: 'amount',
             label: 'Ποσό',
             render: (row) => `${euro(row.amount)} €`,
+        });
+        base.push({
+            key: 'actions',
+            label: '',
+            render: (row) => (
+                <div className="flex justify-end gap-2">
+                    <button
+                        type="button"
+                        className="text-sky-600 hover:underline"
+                        onClick={() => setEditing(row)}
+                    >
+                        Ανάλυση / Διόρθωση
+                    </button>
+                    <button
+                        type="button"
+                        className="text-rose-600 hover:underline"
+                        onClick={() => {
+                            if (confirm('Διαγραφή εξόδου;')) {
+                                router.delete(route('admin.finance.expenses.destroy', row.id), {
+                                    preserveScroll: true,
+                                });
+                            }
+                        }}
+                    >
+                        Διαγραφή
+                    </button>
+                </div>
+            ),
         });
 
         return base;
@@ -1327,6 +1674,8 @@ function ExpensesPanel({
                         sportOptions={sportOptions}
                         accounts={accounts}
                         coachOptions={coachOptions}
+                        registryPeople={registryPeople}
+                        descriptionOptions={descriptionOptions}
                     />
                 </Card>
             )}
@@ -1343,6 +1692,41 @@ function ExpensesPanel({
                         : 'Αναζήτηση (π.χ. όνομα, περιγραφή)…'
                 }
             />
+            <div className="mb-3 grid gap-2 md:grid-cols-3">
+                <label className="text-sm text-ts-muted">
+                    Περιγραφή
+                    <select
+                        className={`${inputClass} mt-1`}
+                        value={descriptionFilter}
+                        onChange={(e) => setDescriptionFilter(e.target.value)}
+                    >
+                        <option value="">Όλες</option>
+                        {descriptionOptions.map((item) => (
+                            <option key={item} value={item}>
+                                {item}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+                <label className="text-sm text-ts-muted">
+                    Από
+                    <input
+                        type="date"
+                        className={`${inputClass} mt-1`}
+                        value={dateFrom}
+                        onChange={(e) => setDateFrom(e.target.value)}
+                    />
+                </label>
+                <label className="text-sm text-ts-muted">
+                    Έως
+                    <input
+                        type="date"
+                        className={`${inputClass} mt-1`}
+                        value={dateTo}
+                        onChange={(e) => setDateTo(e.target.value)}
+                    />
+                </label>
+            </div>
             <DataTable
                 columns={columns}
                 rows={filteredRows}
@@ -1352,6 +1736,13 @@ function ExpensesPanel({
                         : 'Δεν υπάρχουν εγγραφές για αυτή την υποκατηγορία.'
                 }
             />
+            {editing ? (
+                <EntryEditModal
+                    row={editing}
+                    updateRoute="admin.finance.expenses.update"
+                    onClose={() => setEditing(null)}
+                />
+            ) : null}
         </div>
     );
 }
@@ -1455,6 +1846,25 @@ function AccountsPanel({ accounts, closedMonths = [] }) {
                                 label: 'Υπόλοιπο',
                                 render: (row) => `${euro(row.opening_balance)} €`,
                             },
+                            {
+                                key: 'actions',
+                                label: '',
+                                render: (row) => (
+                                    <button
+                                        type="button"
+                                        className="text-rose-600 hover:underline"
+                                        onClick={() => {
+                                            if (confirm('Διαγραφή ταμείου;')) {
+                                                router.delete(route('admin.finance.accounts.destroy', row.id), {
+                                                    preserveScroll: true,
+                                                });
+                                            }
+                                        }}
+                                    >
+                                        Διαγραφή
+                                    </button>
+                                ),
+                            },
                         ]}
                         rows={(accounts || []).map((row) => ({ ...row, id: row.id }))}
                         emptyMessage="Δεν υπάρχουν ταμεία ακόμη."
@@ -1504,7 +1914,22 @@ function AccountsPanel({ accounts, closedMonths = [] }) {
                 {sortedClosed.length > 0 ? (
                     <ul className="mt-3 space-y-1 text-sm text-ts-muted">
                         {sortedClosed.map((month) => (
-                            <li key={month}>Κλειστός: {month}</li>
+                            <li key={month} className="flex items-center gap-2">
+                                <span>Κλειστός: {month}</span>
+                                <button
+                                    type="button"
+                                    className="text-ts-accent hover:underline"
+                                    onClick={() => {
+                                        if (confirm(`Επανάνοιγμα μήνα ${month};`)) {
+                                            router.post(route('admin.finance.reopen-month'), {
+                                                year_month: month,
+                                            });
+                                        }
+                                    }}
+                                >
+                                    Επανάνοιγμα
+                                </button>
+                            </li>
                         ))}
                     </ul>
                 ) : (
@@ -1608,6 +2033,44 @@ function BalanceBucketTable({ title, rows, className = '' }) {
             </div>
         </Card>
     );
+}
+
+function isoDate(date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+}
+
+function periodBounds(kind) {
+    const now = new Date();
+    if (kind === 'today') {
+        const today = isoDate(now);
+        return { from: today, to: today };
+    }
+    if (kind === 'week') {
+        const day = now.getDay();
+        const mondayOffset = day === 0 ? -6 : 1 - day;
+        const start = new Date(now);
+        start.setDate(now.getDate() + mondayOffset);
+        const end = new Date(start);
+        end.setDate(start.getDate() + 6);
+        return { from: isoDate(start), to: isoDate(end) };
+    }
+    if (kind === 'prev-month') {
+        const start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+        const end = new Date(now.getFullYear(), now.getMonth(), 0);
+        return { from: isoDate(start), to: isoDate(end) };
+    }
+    if (kind === 'quarter') {
+        const quarterStart = Math.floor(now.getMonth() / 3) * 3;
+        const start = new Date(now.getFullYear(), quarterStart, 1);
+        const end = new Date(now.getFullYear(), quarterStart + 3, 0);
+        return { from: isoDate(start), to: isoDate(end) };
+    }
+    const start = new Date(now.getFullYear(), now.getMonth(), 1);
+    const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    return { from: isoDate(start), to: isoDate(end) };
 }
 
 function BalancePanel({ balance, onApplyRange }) {
@@ -1721,6 +2184,36 @@ function BalancePanel({ balance, onApplyRange }) {
                     title="Περίοδος report εισπράξεων"
                     description="Επίλεξε ημερομηνίες και πάτησε «Προβολή report»."
                 />
+                <div className="mb-3 flex flex-wrap gap-2">
+                    {[
+                        ['Σήμερα', () => periodBounds('today')],
+                        ['Τρέχουσα εβδομάδα', () => periodBounds('week')],
+                        ['Τρέχων μήνας', () => periodBounds('month')],
+                        ['Προηγούμενος μήνας', () => periodBounds('prev-month')],
+                        ['Τρέχον τρίμηνο', () => periodBounds('quarter')],
+                    ].map(([label, bounds]) => (
+                        <button
+                            key={label}
+                            type="button"
+                            className="rounded-md border border-ts-border px-3 py-1.5 text-sm text-ts-fg-soft hover:bg-ts-hover"
+                            onClick={() => {
+                                const next = bounds();
+                                setFrom(next.from);
+                                setTo(next.to);
+                                onApplyRange(next.from, next.to);
+                            }}
+                        >
+                            {label}
+                        </button>
+                    ))}
+                    <button
+                        type="button"
+                        className="rounded-md border border-ts-border px-3 py-1.5 text-sm text-ts-fg-soft hover:bg-ts-hover"
+                        onClick={() => onApplyRange(from, to)}
+                    >
+                        Ανανέωση
+                    </button>
+                </div>
                 <div className="grid gap-3 md:grid-cols-[1fr_1fr_auto] md:items-end">
                     <label className="text-sm text-ts-muted">
                         Από
@@ -2057,6 +2550,36 @@ function BudgetPanel({
                     { key: 'amount', label: 'Προϋπολογισμός', render: (row) => `${euro(row.amount)} €` },
                     { key: 'actual', label: 'Πραγματικό', render: (row) => `${euro(row.actual)} €` },
                     {
+                        key: 'progress',
+                        label: 'Πρόοδος',
+                        render: (row) => {
+                            const amount = Number(row.amount || 0);
+                            const actual = Number(row.actual || 0);
+                            const pct = amount > 0 ? Math.round((actual / amount) * 100) : 0;
+                            return `${Math.min(pct, 100)}%`;
+                        },
+                    },
+                    {
+                        key: 'diff',
+                        label: 'Διαφορά',
+                        render: (row) => `${euro(Number(row.amount || 0) - Number(row.actual || 0))} €`,
+                    },
+                    {
+                        key: 'status',
+                        label: 'Κατάσταση',
+                        render: (row) => {
+                            const amount = Number(row.amount || 0);
+                            const actual = Number(row.actual || 0);
+                            if (actual === 0) {
+                                return 'Χωρίς κινήσεις ακόμα';
+                            }
+                            if (row.type === 'expense') {
+                                return actual <= amount ? 'Εντός στόχου' : 'Υπέρβαση';
+                            }
+                            return actual >= amount ? 'Στόχος επιτεύχθηκε' : 'Κάτω από στόχο';
+                        },
+                    },
+                    {
                         key: 'actions',
                         label: '',
                         render: (row) => (
@@ -2086,7 +2609,23 @@ function BudgetPanel({
     );
 }
 
-function ReportsPanel({ reports, onPeriodChange }) {
+function ReportsPanel({
+    reports,
+    onPeriodChange,
+    revenueRows = [],
+    expenseRows = [],
+    associationOptions = [],
+    sportOptions = [],
+    categories = {},
+}) {
+    const [typeFilter, setTypeFilter] = useState('');
+    const [subcategoryFilter, setSubcategoryFilter] = useState('');
+    const [clubFilter, setClubFilter] = useState('');
+    const [sportFilter, setSportFilter] = useState('');
+    const [minAmount, setMinAmount] = useState('');
+    const [maxAmount, setMaxAmount] = useState('');
+    const [search, setSearch] = useState('');
+    const [applied, setApplied] = useState(false);
     const cardsTop = [
         { label: 'Σύνολο εσόδων', value: reports?.totalRevenue },
         { label: 'Σύνολο εξόδων', value: reports?.totalExpense },
@@ -2185,6 +2724,113 @@ function ReportsPanel({ reports, onPeriodChange }) {
                 </div>
             </Card>
 
+            <Card>
+                <TitleAnalysisTable>
+                    <TitleAnalysisRow title="Τύπος">
+                        <select className={inputClass} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
+                            <option value="">Όλα</option>
+                            <option value="income">Έσοδο</option>
+                            <option value="expense">Έξοδο</option>
+                        </select>
+                    </TitleAnalysisRow>
+                    <TitleAnalysisRow title="Υποκατηγορία">
+                        <select
+                            className={inputClass}
+                            value={subcategoryFilter}
+                            onChange={(e) => setSubcategoryFilter(e.target.value)}
+                        >
+                            <option value="">Όλες</option>
+                            {[...(categories.income || []), ...(categories.expense || [])].map((item) => (
+                                <option key={item} value={item}>
+                                    {item}
+                                </option>
+                            ))}
+                        </select>
+                    </TitleAnalysisRow>
+                    <TitleAnalysisRow title="Σωματείο">
+                        <select className={inputClass} value={clubFilter} onChange={(e) => setClubFilter(e.target.value)}>
+                            <option value="">Όλα</option>
+                            {(associationOptions || []).map((item) => (
+                                <option key={item.id} value={item.name}>
+                                    {item.name}
+                                </option>
+                            ))}
+                        </select>
+                    </TitleAnalysisRow>
+                    <TitleAnalysisRow title="Άθλημα">
+                        <select className={inputClass} value={sportFilter} onChange={(e) => setSportFilter(e.target.value)}>
+                            <option value="">Όλα</option>
+                            {(sportOptions || []).map((name) => (
+                                <option key={name} value={name}>
+                                    {name}
+                                </option>
+                            ))}
+                        </select>
+                    </TitleAnalysisRow>
+                    <TitleAnalysisRow title="Από">
+                        <input
+                            type="date"
+                            className={inputClass}
+                            defaultValue={reports?.dateFrom || ''}
+                            onChange={(e) => onPeriodChange({ reports_from: e.target.value, reports_to: reports?.dateTo })}
+                        />
+                    </TitleAnalysisRow>
+                    <TitleAnalysisRow title="Έως">
+                        <input
+                            type="date"
+                            className={inputClass}
+                            defaultValue={reports?.dateTo || ''}
+                            onChange={(e) => onPeriodChange({ reports_from: reports?.dateFrom, reports_to: e.target.value })}
+                        />
+                    </TitleAnalysisRow>
+                    <TitleAnalysisRow title="Ελάχιστο">
+                        <input className={inputClass} type="number" value={minAmount} onChange={(e) => setMinAmount(e.target.value)} />
+                    </TitleAnalysisRow>
+                    <TitleAnalysisRow title="Μέγιστο">
+                        <input className={inputClass} type="number" value={maxAmount} onChange={(e) => setMaxAmount(e.target.value)} />
+                    </TitleAnalysisRow>
+                    <TitleAnalysisRow title="Αναζήτηση">
+                        <input className={inputClass} value={search} onChange={(e) => setSearch(e.target.value)} />
+                    </TitleAnalysisRow>
+                </TitleAnalysisTable>
+                <button
+                    type="button"
+                    className="mt-3 rounded-md bg-ts-accent px-3 py-2 text-sm text-ts-accent-fg"
+                    onClick={() => setApplied(true)}
+                >
+                    Εφαρμογή
+                </button>
+                {applied ? (
+                    <DataTable
+                        columns={[
+                            { key: 'date', label: 'Ημερομηνία', render: (row) => formatDate(row.date) },
+                            { key: 'type', label: 'Τύπος', render: (row) => row.type },
+                            { key: 'club', label: 'Σωματείο', render: (row) => row.clubName || '—' },
+                            { key: 'sport', label: 'Άθλημα', render: (row) => row.sport || '—' },
+                            { key: 'description', label: 'Περιγραφή', render: (row) => row.description },
+                            { key: 'amount', label: 'Ποσό', render: (row) => `${euro(row.amount)} €` },
+                        ]}
+                        rows={[
+                            ...(typeFilter === 'expense' ? [] : (revenueRows || []).map((row) => ({ ...row, type: 'Έσοδο' }))),
+                            ...(typeFilter === 'income' ? [] : (expenseRows || []).map((row) => ({ ...row, type: 'Έξοδο' }))),
+                        ].filter((row) => {
+                            if (clubFilter && row.clubName !== clubFilter) return false;
+                            if (sportFilter && row.sport !== sportFilter) return false;
+                            if (subcategoryFilter && !(row.description || '').includes(subcategoryFilter) && row.rawDescription !== subcategoryFilter) {
+                                return false;
+                            }
+                            if (minAmount !== '' && Number(row.amount) < Number(minAmount)) return false;
+                            if (maxAmount !== '' && Number(row.amount) > Number(maxAmount)) return false;
+                            if (search && !matchesEntrySearch(row, search)) return false;
+                            if (reports?.dateFrom && String(row.date) < reports.dateFrom) return false;
+                            if (reports?.dateTo && String(row.date) > reports.dateTo) return false;
+                            return true;
+                        })}
+                        emptyMessage="Καμία εγγραφή για τα φίλτρα."
+                    />
+                ) : null}
+            </Card>
+
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                 {cardsTop.map((card) => (
                     <GradientSummaryCard key={card.label} label={card.label} value={`${euro(card.value)} €`} />
@@ -2216,6 +2862,7 @@ export default function Index({
     associationOptions = [],
     sportOptions = [],
     coachOptions = [],
+    registryPeople = [],
     categories = {},
     showAthleteSubscriptions = true,
 }) {
@@ -2282,6 +2929,7 @@ export default function Index({
                     sportOptions={sportOptions}
                     accounts={accounts}
                     showAthleteSubscriptions={showAthleteSubscriptions}
+                    registryPeople={registryPeople}
                 />
             )}
 
@@ -2295,6 +2943,7 @@ export default function Index({
                     sportOptions={sportOptions}
                     accounts={accounts}
                     coachOptions={coachOptions}
+                    registryPeople={registryPeople}
                 />
             )}
 
@@ -2320,7 +2969,15 @@ export default function Index({
             )}
 
             {tab === 'reports' && (
-                <ReportsPanel reports={reports} onPeriodChange={(period) => visit(period)} />
+                <ReportsPanel
+                    reports={reports}
+                    onPeriodChange={(period) => visit(period)}
+                    revenueRows={revenueRows}
+                    expenseRows={expenseRows}
+                    associationOptions={associationOptions}
+                    sportOptions={sportOptions}
+                    categories={categories}
+                />
             )}
         </AdminLayout>
     );

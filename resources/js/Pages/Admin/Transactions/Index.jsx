@@ -105,6 +105,8 @@ export default function Index({
 
     const defaultSeries = receiptSeries.find((row) => !row.blocked) || receiptSeries[0] || null;
 
+    const [editingTx, setEditingTx] = useState(null);
+    const [formMonths, setFormMonths] = useState(() => [now.getMonth() + 1]);
     const form = useForm({
         athlete_id: selected?.party_type === 'member' ? '' : selected?.id || '',
         club_member_id: selected?.party_type === 'member' ? selected?.id || '' : '',
@@ -347,7 +349,7 @@ export default function Index({
                         </div>
                     </Panel>
 
-                    <Panel title="Νέα κίνηση">
+                    <Panel title={editingTx ? 'Επεξεργασία κίνησης' : 'Νέα κίνηση'}>
                         <form
                             className="space-y-4"
                             onSubmit={(e) => {
@@ -357,7 +359,19 @@ export default function Index({
                                     selected.party_type === 'member'
                                         ? { athlete_id: '', club_member_id: selected.id }
                                         : { athlete_id: selected.id, club_member_id: '' };
-                                form.transform((data) => ({ ...data, ...payload }));
+                                form.transform((data) => ({
+                                    ...data,
+                                    ...payload,
+                                    month: formMonths[0] || data.month,
+                                    months: formMonths,
+                                }));
+                                if (editingTx) {
+                                    form.patch(route('admin.transactions.update', editingTx.id), {
+                                        preserveScroll: true,
+                                        onSuccess: () => setEditingTx(null),
+                                    });
+                                    return;
+                                }
                                 form.post(
                                     route('admin.transactions.store'),
                                     {
@@ -459,22 +473,35 @@ export default function Index({
                                             }
                                         />
                                     </label>
-                                    <label className="block text-xs text-ts-muted">
+                                    <div className="block text-xs text-ts-muted">
                                         Μήνας
-                                        <select
-                                            className={`${field} mt-1`}
-                                            value={form.data.month}
-                                            onChange={(e) =>
-                                                form.setData('month', Number(e.target.value))
-                                            }
-                                        >
+                                        <div className={`${field} mt-1 max-h-28 overflow-auto`}>
                                             {MONTHS.map(([v, l]) => (
-                                                <option key={v} value={v}>
+                                                <label key={v} className="flex items-center gap-1 py-0.5">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={formMonths.includes(v)}
+                                                        disabled={Boolean(editingTx) && formMonths[0] !== v}
+                                                        onChange={() => {
+                                                            if (editingTx) {
+                                                                setFormMonths([v]);
+                                                                form.setData('month', v);
+                                                                return;
+                                                            }
+                                                            setFormMonths((prev) =>
+                                                                prev.includes(v)
+                                                                    ? prev.length === 1
+                                                                        ? prev
+                                                                        : prev.filter((m) => m !== v)
+                                                                    : [...prev, v],
+                                                            );
+                                                        }}
+                                                    />
                                                     {l}
-                                                </option>
+                                                </label>
                                             ))}
-                                        </select>
-                                    </label>
+                                        </div>
+                                    </div>
                                     <label className="block text-xs text-ts-muted">
                                         Έτος
                                         <select
@@ -591,8 +618,12 @@ export default function Index({
                                     >
                                         <option value="">—</option>
                                         <option value="cash">Μετρητά</option>
+                                        <option value="transfer">Κατάθεση</option>
+                                        <option value="pos">POS</option>
+                                        <option value="viva">VIVA</option>
+                                        <option value="eurobank">Eurobank</option>
+                                        <option value="stripe">Stripe</option>
                                         <option value="card">Κάρτα</option>
-                                        <option value="transfer">Μεταφορά</option>
                                         <option value="online">Online</option>
                                         <option value="other">Άλλο</option>
                                     </select>
@@ -612,13 +643,22 @@ export default function Index({
                                     }
                                 />
                             </label>
-                            <div className="flex justify-center pt-1">
+                            <div className="flex justify-center gap-2 pt-1">
+                                {editingTx ? (
+                                    <button
+                                        type="button"
+                                        className="rounded-md border border-ts-border px-4 py-2 text-sm"
+                                        onClick={() => setEditingTx(null)}
+                                    >
+                                        Ακύρωση
+                                    </button>
+                                ) : null}
                                 <button
                                     type="submit"
                                     className={`${btnPrimary} min-w-[10rem]`}
                                     disabled={!selected || form.processing}
                                 >
-                                    Αποθήκευση
+                                    {editingTx ? 'Ενημέρωση' : 'Αποθήκευση'}
                                 </button>
                             </div>
                         </form>
@@ -747,6 +787,7 @@ export default function Index({
                                             <th className="px-2 py-2 text-left">Περίοδος</th>
                                             <th className="px-2 py-2 text-left">Απόδειξη</th>
                                             <th className="px-2 py-2 text-left">Τρόπος</th>
+                                            <th className="px-2 py-2 text-left">Ημ/νία</th>
                                             <th className="px-2 py-2 text-left">Σχόλια</th>
                                             <th className="px-2 py-2 text-right">Ενέργεια</th>
                                         </tr>
@@ -785,11 +826,33 @@ export default function Index({
                                                     )}
                                                 </td>
                                                 <td className="px-2 py-1.5">{t.payment_method || '—'}</td>
+                                                <td className="px-2 py-1.5">
+                                                    {t.created_at ? String(t.created_at).slice(0, 10) : '—'}
+                                                </td>
                                                 <td className="max-w-[10rem] truncate px-2 py-1.5">
                                                     {t.comments || '—'}
                                                 </td>
                                                 <td className="px-2 py-1.5 text-right">
                                                     <div className="flex flex-wrap justify-end gap-2">
+                                                        <button
+                                                            type="button"
+                                                            className="text-ts-accent hover:text-ts-accent-hover"
+                                                            onClick={() => {
+                                                                setEditingTx(t);
+                                                                form.setData({
+                                                                    ...form.data,
+                                                                    type: t.type,
+                                                                    amount: t.amount,
+                                                                    month: t.month,
+                                                                    year: t.year,
+                                                                    payment_method: t.payment_method || '',
+                                                                    receipt_number: t.receipt_number || '',
+                                                                    comments: t.comments || '',
+                                                                });
+                                                            }}
+                                                        >
+                                                            Επεξεργασία
+                                                        </button>
                                                         {t.type === 'payment' && t.receipt_number ? (
                                                             <button
                                                                 type="button"

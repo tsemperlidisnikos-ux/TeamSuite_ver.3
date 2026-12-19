@@ -427,6 +427,62 @@ class RentalController extends ClubResourceController
             ->with('success', 'Η κράτηση ακυρώθηκε.');
     }
 
+    public function updateBooking(Request $request, string $id): RedirectResponse
+    {
+        $clubId = $this->clubId($request);
+        $booking = RentalBooking::query()
+            ->where('club_id', $clubId)
+            ->findOrFail($id);
+
+        $data = $request->validate([
+            'customer_last_name' => ['nullable', 'string', 'max:80'],
+            'customer_first_name' => ['nullable', 'string', 'max:80'],
+            'customer_phone' => ['nullable', 'string', 'max:40'],
+            'customer_email' => ['nullable', 'email', 'max:190'],
+            'date' => ['nullable', 'date'],
+            'start_time' => ['nullable', 'string', 'max:8'],
+            'end_time' => ['nullable', 'string', 'max:8'],
+            'amount' => ['nullable', 'numeric', 'min:0'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $meta = is_array($booking->meta) ? $booking->meta : [];
+        if (! empty($data['customer_last_name'])) {
+            $meta['customerLastName'] = $data['customer_last_name'];
+        }
+        if (! empty($data['customer_first_name'])) {
+            $meta['customerFirstName'] = $data['customer_first_name'];
+        }
+        if (array_key_exists('notes', $data)) {
+            $meta['notes'] = $data['notes'];
+        }
+
+        $starts = $booking->starts_at?->copy() ?? now();
+        $ends = $booking->ends_at?->copy() ?? $starts->copy()->addHour();
+        if (! empty($data['date'])) {
+            $starts = Carbon::parse($data['date'].' '.($data['start_time'] ?? $starts->format('H:i')));
+            $ends = Carbon::parse($data['date'].' '.($data['end_time'] ?? $ends->format('H:i')));
+        }
+
+        $first = $data['customer_first_name'] ?? ($meta['customerFirstName'] ?? '');
+        $last = $data['customer_last_name'] ?? ($meta['customerLastName'] ?? '');
+        $name = trim($last.' '.$first);
+
+        $booking->forceFill([
+            'customer_name' => $name !== '' ? $name : $booking->customer_name,
+            'customer_phone' => $data['customer_phone'] ?? $booking->customer_phone,
+            'customer_email' => $data['customer_email'] ?? $booking->customer_email,
+            'starts_at' => $starts,
+            'ends_at' => $ends,
+            'amount' => $data['amount'] ?? $booking->amount,
+            'meta' => $meta,
+        ])->save();
+
+        return redirect()
+            ->route('admin.rentals.index', ['tab' => 'bookings'])
+            ->with('success', 'Η κράτηση ενημερώθηκε.');
+    }
+
     /**
      * Permanent remove from booking lists — platform admin only.
      */

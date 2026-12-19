@@ -1,7 +1,7 @@
 import AdminLayout from '@/Layouts/AdminLayout';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 
-export default function Backup({ lastDryRun, verify, currentCounts, canQuickClubBackup }) {
+export default function Backup({ lastDryRun, verify, currentCounts, canQuickClubBackup, schedule = null }) {
     const { flash, auth } = usePage().props;
     const clubName = auth?.user?.club_name || auth?.club?.name || 'σύλλογος';
     const clubRole = auth?.user?.role || '';
@@ -19,6 +19,13 @@ export default function Backup({ lastDryRun, verify, currentCounts, canQuickClub
     const confirmForm = useForm({
         backup_id: lastDryRun?.backupId ?? '',
         mode: 'merge',
+    });
+    const scheduleForm = useForm({
+        kind: schedule?.kind || 'once',
+        date: schedule?.date || '',
+        time: schedule?.time || '18:00',
+        weekday: schedule?.weekday ?? 1,
+        enabled: Boolean(schedule?.enabled),
     });
 
     const submit = (e) => {
@@ -71,12 +78,94 @@ export default function Backup({ lastDryRun, verify, currentCounts, canQuickClub
                     >
                         Λήψη JSON
                     </a>
-                ) : (
+                ) : null}
+                <p className="mt-3 text-sm text-ts-muted">
+                    Προγραμματισμένο backup: ορίστε ημερομηνία λήψης και κρατήστε αντίγραφο εκτός του
+                    συστήματος. JSON από Google Drive: κατεβάστε το αρχείο από τον φάκελο
+                    TeamSuite-Backups και ανεβάστε το στην επαναφορά.
+                </p>
+                {canDownloadBackup ? (
+                    <form
+                        className="mt-4 grid gap-2 sm:grid-cols-2"
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            scheduleForm.post(route('admin.settings.backup.schedule'));
+                        }}
+                    >
+                        <h4 className="sm:col-span-2 text-sm font-semibold text-ts-fg">Προγραμματισμένο backup</h4>
+                        <label className="flex items-center gap-2 text-sm text-ts-fg-soft sm:col-span-2">
+                            <input
+                                type="checkbox"
+                                checked={scheduleForm.data.enabled}
+                                onChange={(e) => scheduleForm.setData('enabled', e.target.checked)}
+                            />
+                            Ενεργό
+                        </label>
+                        <label className="block text-xs text-ts-muted">
+                            Τύπος
+                            <select
+                                className="mt-1 w-full rounded-md border border-ts-border bg-ts-surface px-2 py-1.5 text-sm"
+                                value={scheduleForm.data.kind}
+                                onChange={(e) => scheduleForm.setData('kind', e.target.value)}
+                            >
+                                <option value="once">Μία φορά</option>
+                                <option value="daily">Κάθε μέρα</option>
+                                <option value="weekly">Κάθε εβδομάδα</option>
+                            </select>
+                        </label>
+                        {scheduleForm.data.kind === 'once' ? (
+                            <label className="block text-xs text-ts-muted">
+                                Ημερομηνία
+                                <input
+                                    type="date"
+                                    className="mt-1 w-full rounded-md border border-ts-border bg-ts-surface px-2 py-1.5 text-sm"
+                                    value={scheduleForm.data.date}
+                                    onChange={(e) => scheduleForm.setData('date', e.target.value)}
+                                />
+                            </label>
+                        ) : null}
+                        <label className="block text-xs text-ts-muted">
+                            Ώρα
+                            <input
+                                type="time"
+                                className="mt-1 w-full rounded-md border border-ts-border bg-ts-surface px-2 py-1.5 text-sm"
+                                value={scheduleForm.data.time}
+                                onChange={(e) => scheduleForm.setData('time', e.target.value)}
+                            />
+                        </label>
+                        {scheduleForm.data.kind === 'weekly' ? (
+                            <label className="block text-xs text-ts-muted">
+                                Ημέρα
+                                <select
+                                    className="mt-1 w-full rounded-md border border-ts-border bg-ts-surface px-2 py-1.5 text-sm"
+                                    value={scheduleForm.data.weekday}
+                                    onChange={(e) => scheduleForm.setData('weekday', Number(e.target.value))}
+                                >
+                                    <option value={1}>Δευτέρα</option>
+                                    <option value={2}>Τρίτη</option>
+                                    <option value={3}>Τετάρτη</option>
+                                    <option value={4}>Πέμπτη</option>
+                                    <option value={5}>Παρασκευή</option>
+                                    <option value={6}>Σάββατο</option>
+                                    <option value={0}>Κυριακή</option>
+                                </select>
+                            </label>
+                        ) : null}
+                        <button
+                            type="submit"
+                            className="rounded-md bg-ts-accent px-4 py-2 text-sm font-medium text-ts-accent-fg"
+                            disabled={scheduleForm.processing}
+                        >
+                            Αποθήκευση προγράμματος
+                        </button>
+                    </form>
+                ) : null}
+                {!canDownloadBackup ? (
                     <p className="mt-3 text-sm text-ts-muted">
                         Η λήψη backup είναι διαθέσιμη μόνο σε διαχειριστή πλατφόρμας, διαχειριστή
                         συλλόγου και γραμματεία.
                     </p>
-                )}
+                ) : null}
             </div>
 
             <div className="grid gap-4 lg:grid-cols-2">

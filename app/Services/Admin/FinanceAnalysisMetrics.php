@@ -302,7 +302,23 @@ class FinanceAnalysisMetrics
         $collections = 0.0;
         $collectionCount = 0;
         $missingReceipts = [];
+        $uncollectedToday = [];
         $athletesById = $athletes->keyBy('id');
+
+        foreach ($rentals as $booking) {
+            $bookingDate = optional($booking->starts_at)?->toDateString() ?? '';
+            if ($bookingDate !== $date || $booking->status === 'cancelled') {
+                continue;
+            }
+            if ($this->isRentalCollected($booking) || (float) $booking->amount <= 0) {
+                continue;
+            }
+            $uncollectedToday[] = [
+                'id' => (string) $booking->id,
+                'label' => trim(($booking->customer_name ?: 'Κράτηση').' · '.optional($booking->starts_at)?->format('H:i')),
+                'amount' => (float) $booking->amount,
+            ];
+        }
 
         foreach ($payments as $payment) {
             if ($this->paymentDate($payment) !== $date) {
@@ -416,6 +432,7 @@ class FinanceAnalysisMetrics
             'hasActivity' => $totalIncome > 0.00001 || $collections > 0.00001,
             'methods' => $methodRows,
             'missingReceipts' => $missingReceipts,
+            'uncollectedToday' => $uncollectedToday,
         ];
     }
 

@@ -25,6 +25,8 @@ const emptyForm = () => ({
     custom_charge_filter: '',
     clothing_package_id: '',
     publish: true,
+    publish_mode: 'now',
+    published_at: '',
     send_email: true,
     send_sms: false,
     send_push: false,
@@ -333,6 +335,8 @@ export default function Index({
             custom_charge_filter: audience.custom_charge_filter || '',
             clothing_package_id: audience.clothing_package_id || '',
             publish: item.is_published,
+            publish_mode: item.is_published ? 'now' : 'draft',
+            published_at: item.published_at ? String(item.published_at).slice(0, 16) : '',
             send_email: false,
             send_sms: false,
             send_push: false,
@@ -409,6 +413,10 @@ export default function Index({
             const payload = {
                 ...data,
                 publish: publish ? 1 : 0,
+                published_at:
+                    data.publish_mode === 'schedule' && data.published_at
+                        ? data.published_at
+                        : '',
                 send_email: sendEmail ? 1 : 0,
                 send_sms: sendSms ? 1 : 0,
                 send_push: sendPush ? 1 : 0,
@@ -812,14 +820,28 @@ export default function Index({
                             <div className="mb-1 text-xs font-medium text-ts-muted">Προγραμματισμός</div>
                             <select
                                 className="w-full rounded-md border border-ts-border bg-ts-bg px-2 py-1.5 text-sm"
-                                value={form.data.publish ? 'now' : 'draft'}
-                                onChange={(e) =>
-                                    form.setData('publish', e.target.value === 'now')
-                                }
+                                value={form.data.publish_mode || (form.data.publish ? 'now' : 'draft')}
+                                onChange={(e) => {
+                                    const mode = e.target.value;
+                                    form.setData({
+                                        ...form.data,
+                                        publish_mode: mode,
+                                        publish: mode !== 'draft',
+                                    });
+                                }}
                             >
                                 <option value="now">Δημοσίευση τώρα</option>
+                                <option value="schedule">Προγραμματισμός</option>
                                 <option value="draft">Πρόχειρο</option>
                             </select>
+                            {(form.data.publish_mode === 'schedule') && (
+                                <input
+                                    type="datetime-local"
+                                    className="mt-2 w-full rounded-md border border-ts-border bg-ts-bg px-2 py-1.5 text-sm"
+                                    value={form.data.published_at}
+                                    onChange={(e) => form.setData('published_at', e.target.value)}
+                                />
+                            )}
                             <label className="mt-2 flex items-center gap-2 text-sm text-ts-fg">
                                 <input
                                     type="checkbox"

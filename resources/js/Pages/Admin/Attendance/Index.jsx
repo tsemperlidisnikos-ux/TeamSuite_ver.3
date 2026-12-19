@@ -63,7 +63,7 @@ export default function Index({
     const exportCsv = () => {
         const className =
             classes.find((c) => c.id === filters.class_id)?.name || '';
-        const header = 'Α/Α,Αθλητής,Κατάσταση,Ημερομηνία,Τμήμα';
+        const header = 'Α/Α,Επώνυμο,Όνομα,Κατάσταση,Ημερομηνία,Τμήμα';
         const lines = (athletes || []).map((a, i) => {
             const status =
                 a.mark === 'present'
@@ -73,7 +73,7 @@ export default function Index({
                       : a.mark === 'excused'
                         ? 'Δικαιολογημένος'
                         : 'Μη καταχωρημένο';
-            return `${i + 1},"${a.last_name} ${a.first_name}","${status}","${filters.date}","${className}"`;
+            return `${i + 1},"${a.last_name}","${a.first_name}","${status}","${filters.date}","${className}"`;
         });
         const blob = new Blob([[header, ...lines].join('\n')], {
             type: 'text/csv;charset=utf-8',
@@ -213,13 +213,18 @@ export default function Index({
                 <>
                     <div className="mb-6 overflow-x-auto rounded-lg border border-ts-border print:block">
                         <div className="border-b border-ts-border bg-ts-surface-2 px-3 py-2 text-sm font-semibold">
-                            Λίστα Αθλητών ({athletes.length})
+                            <span className="print:hidden">Λίστα Αθλητών ({athletes.length})</span>
+                            <span className="hidden print:inline">Παρουσιολόγιο</span>
                         </div>
                         <table className="min-w-full text-sm">
                             <thead className="bg-ts-surface-2 text-xs uppercase text-ts-muted">
                                 <tr>
-                                    <th className="px-3 py-2 text-left">Αθλητής</th>
+                                    <th className="hidden px-3 py-2 text-left print:table-cell">#</th>
+                                    <th className="px-3 py-2 text-left">Επώνυμο</th>
+                                    <th className="px-3 py-2 text-left">Όνομα</th>
                                     <th className="px-3 py-2 text-left">Κατάσταση</th>
+                                    <th className="hidden px-3 py-2 text-left print:table-cell">Παρών</th>
+                                    <th className="hidden px-3 py-2 text-left print:table-cell">Απών</th>
                                     <th className="px-3 py-2 text-left print:table-cell hidden">
                                         Αιτιολόγηση
                                     </th>
@@ -227,11 +232,11 @@ export default function Index({
                                 </tr>
                             </thead>
                             <tbody>
-                                {athletes.map((a) => (
+                                {athletes.map((a, index) => (
                                     <tr key={a.id} className="border-t border-ts-border">
-                                        <td className="px-3 py-2 text-ts-fg">
-                                            {a.last_name} {a.first_name}
-                                        </td>
+                                        <td className="hidden px-3 py-2 print:table-cell">{index + 1}</td>
+                                        <td className="px-3 py-2 text-ts-fg">{a.last_name}</td>
+                                        <td className="px-3 py-2 text-ts-fg">{a.first_name}</td>
                                         <td className="px-3 py-2 text-ts-muted">
                                             {a.mark === 'present'
                                                 ? 'Παρών'
@@ -240,6 +245,12 @@ export default function Index({
                                                   : a.mark === 'excused'
                                                     ? 'Δικαιολογημένος'
                                                     : 'Μη καταχωρημένο'}
+                                        </td>
+                                        <td className="hidden px-3 py-2 print:table-cell">
+                                            {a.mark === 'present' ? '✓' : ''}
+                                        </td>
+                                        <td className="hidden px-3 py-2 print:table-cell">
+                                            {a.mark === 'absent' ? '✓' : ''}
                                         </td>
                                         <td className="hidden px-3 py-2 print:table-cell"> </td>
                                         <td className="px-3 py-2 print:hidden">
@@ -291,7 +302,7 @@ export default function Index({
                                 {!athletes.length && (
                                     <tr>
                                         <td
-                                            colSpan={4}
+                                            colSpan={8}
                                             className="px-3 py-8 text-center text-ts-muted"
                                         >
                                             Δεν υπάρχουν ενεργοί αθλητές στο τμήμα.
