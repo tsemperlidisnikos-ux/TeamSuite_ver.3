@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Auth;
 
 use App\Models\User;
+use App\Support\FamilyAccessLock;
 use App\Support\UserPasswordVault;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -57,6 +58,15 @@ class LoginRequest extends FormRequest
         $user = Auth::user();
         if ($user instanceof User) {
             UserPasswordVault::captureFromLogin($user, (string) $this->input('password'));
+
+            $message = app(FamilyAccessLock::class)->denialMessage($user);
+            if ($message !== null) {
+                Auth::logout();
+
+                throw ValidationException::withMessages([
+                    'email' => $message,
+                ]);
+            }
         }
     }
 

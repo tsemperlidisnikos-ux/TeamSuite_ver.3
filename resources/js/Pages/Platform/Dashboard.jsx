@@ -20,6 +20,7 @@ const NAV = {
                     { id: 'users', label: 'Επιλογή χρηστών', hint: 'Ρόλοι / είσοδος ως χρήστης' },
                     { id: 'waitlist', label: 'Λίστα αναμονής ακαδημιών', hint: 'Αιτήσεις /register' },
                     { id: 'logins', label: 'Ιστορικό εισόδων', hint: 'Συνδέσεις χρηστών / φίλτρο συλλόγου' },
+                    { id: 'familyAccess', label: 'Πρόσβαση γονέων / αθλητών', hint: 'Κλείδωμα ανά σύλλογο' },
                     { id: 'club-log', label: 'Ημερολόγιο συλλόγου', hint: 'Κινήσεις ανά ημέρα' },
                     { id: 'jpegs', label: 'Φόρμες δημόσιας εγγραφής', hint: 'URL / εγγραφές' },
                     { id: 'health-cards', label: 'Κάρτες υγείας ανά άθλημα', hint: 'PDF προτύπου' },
@@ -497,6 +498,19 @@ export default function Dashboard({
                                 body="Διαχείριση αιτήσεων εγγραφής νέων ακαδημιών."
                             />
                         )}
+                        {activeItem?.id === 'familyAccess' && (
+                            <FamilyAccessEditor
+                                btnClass={btn}
+                                clubs={clubs || []}
+                                locks={form.data.familyAccessLocks || {}}
+                                processing={form.processing}
+                                onSave={(next) => {
+                                    form.setData('familyAccessLocks', next);
+                                    save({ familyAccessLocks: next });
+                                }}
+                            />
+                        )}
+
                         {activeItem?.id === 'logins' && (
                             <LoginHistoryPanel
                                 rows={loginHistory}
@@ -1612,6 +1626,81 @@ function DescriptionEditor({
             </ul>
             <button type="button" className={btnClass} onClick={onSave} disabled={processing}>
                 Αποθήκευση περιγραφών
+            </button>
+        </Panel>
+    );
+}
+
+function FamilyAccessEditor({ btnClass, clubs, locks, processing, onSave }) {
+    const [draft, setDraft] = useState(() => ({ ...(locks || {}) }));
+
+    const locked = (clubId, role) => !!draft?.[clubId]?.[role];
+
+    const toggle = (clubId, role) => {
+        const current = draft?.[clubId] || { parents: false, athletes: false };
+        const nextClub = { ...current, [role]: !current[role] };
+        const next = { ...draft };
+        if (!nextClub.parents && !nextClub.athletes) {
+            delete next[clubId];
+        } else {
+            next[clubId] = {
+                parents: !!nextClub.parents,
+                athletes: !!nextClub.athletes,
+            };
+        }
+        setDraft(next);
+    };
+
+    return (
+        <Panel>
+            <p className="mb-3 text-sm text-ts-muted">
+                Επίλεξε τους συλλόγους όπου γονείς ή αθλητές δεν θα έχουν πρόσβαση στην εφαρμογή. Το κλείδωμα ισχύει και για όσους είναι ήδη συνδεδεμένοι.
+            </p>
+            {clubs.length === 0 ? (
+                <p className="text-sm text-ts-muted">Δεν υπάρχουν σύλλογοι.</p>
+            ) : (
+                <div className="overflow-x-auto rounded-lg border border-ts-border">
+                    <table className="min-w-full text-sm">
+                        <thead className="bg-ts-surface-2 text-xs uppercase text-ts-muted">
+                            <tr>
+                                <th className="px-3 py-2 text-left">Σύλλογος</th>
+                                <th className="px-3 py-2 text-left">Κλείδωμα γονέων</th>
+                                <th className="px-3 py-2 text-left">Κλείδωμα αθλητών</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {clubs.map((club) => (
+                                <tr key={club.id} className="border-t border-ts-border">
+                                    <td className="px-3 py-2 text-ts-fg">{club.name}</td>
+                                    <td className="px-3 py-2">
+                                        <input
+                                            type="checkbox"
+                                            checked={locked(club.id, 'parents')}
+                                            onChange={() => toggle(club.id, 'parents')}
+                                            aria-label={`Κλείδωμα γονέων για ${club.name}`}
+                                        />
+                                    </td>
+                                    <td className="px-3 py-2">
+                                        <input
+                                            type="checkbox"
+                                            checked={locked(club.id, 'athletes')}
+                                            onChange={() => toggle(club.id, 'athletes')}
+                                            aria-label={`Κλείδωμα αθλητών για ${club.name}`}
+                                        />
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            )}
+            <button
+                type="button"
+                className={`${btnClass} mt-3`}
+                onClick={() => onSave(draft)}
+                disabled={processing}
+            >
+                Αποθήκευση κλειδώματος
             </button>
         </Panel>
     );

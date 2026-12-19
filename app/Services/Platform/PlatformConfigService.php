@@ -3,6 +3,7 @@
 namespace App\Services\Platform;
 
 use App\Models\PlatformSetting;
+use App\Support\FamilyAccessLock;
 use App\Support\Navigation;
 
 class PlatformConfigService
@@ -29,6 +30,7 @@ class PlatformConfigService
             'academyModulesByClub' => [],
             'defaultAcademyModules' => $modules,
             'clubRolePermissions' => $this->defaultRolePermissions(),
+            'familyAccessLocks' => [],
             'incomeCategories' => $this->defaultIncomeCategories(),
             'expenseCategories' => $this->defaultExpenseCategories(),
             'incomeDescriptions' => $this->defaultIncomeDescriptions(),
@@ -272,6 +274,10 @@ class PlatformConfigService
             is_array($stored['expenseDescriptions'] ?? null) ? $stored['expenseDescriptions'] : [],
         );
 
+        $config['familyAccessLocks'] = FamilyAccessLock::sanitize(
+            is_array($stored['familyAccessLocks'] ?? null) ? $stored['familyAccessLocks'] : [],
+        );
+
         $config['backupSchedules'] = $this->sanitizeBackupSchedules(
             is_array($stored['backupSchedules'] ?? null) ? $stored['backupSchedules'] : null,
         );
@@ -360,6 +366,12 @@ class PlatformConfigService
                 fn ($s) => is_string($s) ? trim($s) : '',
                 $patch['seasons'],
             )));
+        }
+
+        if (array_key_exists('familyAccessLocks', $patch)) {
+            $next['familyAccessLocks'] = FamilyAccessLock::sanitizeForExistingClubs(
+                is_array($patch['familyAccessLocks']) ? $patch['familyAccessLocks'] : [],
+            );
         }
 
         if (array_key_exists('clubHeaderTitles', $patch) && is_array($patch['clubHeaderTitles'])) {
