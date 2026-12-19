@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\AcademyClass;
 use App\Models\Athlete;
 use App\Models\Club;
 use App\Models\ClubActivityLog;
@@ -21,6 +22,9 @@ class RecordClubActivityTrail
      */
     private const READS = [
         'admin.athletes.show' => ['action' => 'athlete.view', 'summary' => 'Άνοιξε καρτέλα αθλητή', 'kind' => 'read'],
+        'admin.athlete-documents.index' => ['action' => 'document.list.view', 'summary' => 'Άνοιξε τη λίστα εγγράφων αθλητών', 'kind' => 'read'],
+        'admin.classes.show' => ['action' => 'class.view', 'summary' => 'Άνοιξε καρτέλα τμήματος', 'kind' => 'read'],
+        'admin.finance.index' => ['action' => 'finance.view', 'summary' => 'Άνοιξε τα οικονομικά', 'kind' => 'read'],
         'admin.athletes.export' => ['action' => 'athlete.export', 'summary' => 'Εξήγαγε CSV αθλητών', 'kind' => 'export'],
         'admin.finance.reports.export' => ['action' => 'finance.export', 'summary' => 'Εξήγαγε αναφορές οικονομικών', 'kind' => 'export'],
         'admin.finance.balance.export' => ['action' => 'finance.balance.export', 'summary' => 'Εξήγαγε ισοζύγιο', 'kind' => 'export'],
@@ -89,6 +93,9 @@ class RecordClubActivityTrail
         $definition = self::READS[$routeName];
         $subjectId = $this->subjectId($request);
         $tab = trim((string) $request->query('tab', ''));
+        if ($routeName === 'admin.athlete-documents.index') {
+            $tab = trim((string) $request->query('status', 'pending'));
+        }
         $recent = ClubActivityLog::query()
             ->where('club_id', $clubId)
             ->where('user_id', Auth::id())
@@ -109,7 +116,11 @@ class RecordClubActivityTrail
             $definition['action'],
             $definition['summary'],
             $description,
-            $routeName === 'admin.athletes.show' ? 'athlete' : null,
+            match ($routeName) {
+                'admin.athletes.show' => 'athlete',
+                'admin.classes.show' => 'class',
+                default => null,
+            },
             $subjectId,
             [
                 'kind' => $definition['kind'],
@@ -175,7 +186,7 @@ class RecordClubActivityTrail
             $name = $athlete ? trim($athlete->last_name.' '.$athlete->first_name) : 'αθλητή';
             $tabLabel = match ($tab) {
                 'health' => 'Υγεία',
-                'identity' => 'Ταυτότητα',
+                'identity' => 'ΑΜΚΑ',
                 'fees' => 'Συνδρομές',
                 'gdpr' => 'GDPR',
                 'personal' => 'Προσωπικά',
@@ -183,6 +194,38 @@ class RecordClubActivityTrail
             };
 
             return 'Άνοιξε την καρτέλα του αθλητή '.$name.', ενότητα '.$tabLabel.'.';
+        }
+
+        if ($routeName === 'admin.athlete-documents.index') {
+            $status = match ($tab) {
+                'approved' => 'εγκεκριμένα',
+                'rejected' => 'απορριφθέντα',
+                'all' => 'όλα',
+                default => 'εκκρεμή',
+            };
+
+            return 'Άνοιξε τη λίστα εγγράφων αθλητών με φίλτρο '.$status.'.';
+        }
+
+        if ($routeName === 'admin.classes.show') {
+            $class = AcademyClass::query()->withoutGlobalScopes()->find($request->route('id'));
+            $name = trim((string) ($class?->name ?? '')) ?: 'τμήματος';
+
+            return 'Άνοιξε την καρτέλα του τμήματος '.$name.'.';
+        }
+
+        if ($routeName === 'admin.finance.index') {
+            $tabLabel = match ($tab) {
+                'revenues' => 'Έσοδα',
+                'expenses' => 'Έξοδα',
+                'accounts' => 'Ταμεία',
+                'balance' => 'Ισοζύγιο',
+                'budget' => 'Προϋπολογισμός',
+                'reports' => 'Αναφορές',
+                default => 'Ανάλυση',
+            };
+
+            return 'Άνοιξε τα οικονομικά, καρτέλα '.$tabLabel.'.';
         }
 
         if ($routeName === 'admin.settings.gdpr.dsar') {

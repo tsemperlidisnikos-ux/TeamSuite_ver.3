@@ -80,6 +80,7 @@ Route::middleware(['auth', 'verified', 'club', 'club.module', 'club.activity'])-
     Route::get('/admin/athlete-documents', [AthleteDocumentController::class, 'index'])->name('admin.athlete-documents.index');
     Route::post('/admin/athlete-documents/{id}/review', [AthleteDocumentController::class, 'review'])->name('admin.athlete-documents.review');
     Route::get('/admin/athletes/{id}', [AthleteController::class, 'show'])->name('admin.athletes.show');
+    Route::post('/admin/athletes/{id}/tab-view', [AthleteController::class, 'recordTabView'])->name('admin.athletes.tab-view');
     Route::patch('/admin/athletes/{id}', [AthleteController::class, 'update'])->name('admin.athletes.update');
     Route::delete('/admin/athletes/{id}', [AthleteController::class, 'destroy'])->name('admin.athletes.destroy');
     Route::post('/admin/athletes/{id}/progress', [AthleteController::class, 'storeProgress'])->name('admin.athletes.progress.store');

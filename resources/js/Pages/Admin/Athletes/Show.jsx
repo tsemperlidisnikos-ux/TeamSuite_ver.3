@@ -669,7 +669,15 @@ export default function Show({
                     <button
                         key={t.id}
                         type="button"
-                        onClick={() => setTab(t.id)}
+                        onClick={() => {
+                            setTab(t.id);
+                            if (t.id === 'identity' || t.id === 'health') {
+                                window.axios.post(
+                                    route('admin.athletes.tab-view', athlete.id),
+                                    { tab: t.id },
+                                );
+                            }
+                        }}
                         className={`border-b-2 px-3 py-2 text-sm ${
                             tab === t.id
                                 ? 'border-teal-600 text-teal-700'

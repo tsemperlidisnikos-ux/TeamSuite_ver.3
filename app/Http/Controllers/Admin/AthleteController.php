@@ -15,6 +15,7 @@ use App\Models\AthleteTransaction;
 use App\Models\Attendance;
 use App\Models\ClothingPackage;
 use App\Models\Club;
+use App\Models\ClubActivityLog;
 use App\Models\Coach;
 use App\Models\ProgressReport;
 use App\Models\RegistrationApplication;
@@ -707,6 +708,47 @@ class AthleteController extends Controller
                 $request->user()?->roleInClub($request->attributes->get('currentClub') ?? $request->user()?->activeClub),
             ),
         ]);
+    }
+
+    public function recordTabView(Request $request, string $id): RedirectResponse|\Illuminate\Http\Response
+    {
+        $athlete = $this->clubQuery(Athlete::class, $request)->findOrFail($id);
+        $data = $request->validate([
+            'tab' => ['required', 'in:identity,health'],
+        ]);
+
+        $tabLabel = $data['tab'] === 'identity' ? 'ΑΜΚΑ' : 'Υγεία';
+        $name = trim($athlete->last_name.' '.$athlete->first_name);
+        $recent = ClubActivityLog::query()
+            ->where('club_id', $athlete->club_id)
+            ->where('user_id', $request->user()?->id)
+            ->where('action', 'athlete.view')
+            ->where('subject_id', $athlete->id)
+            ->where('occurred_at', '>=', now()->subMinute())
+            ->latest('occurred_at')
+            ->first();
+
+        if (! $recent || (($recent->meta['tab'] ?? '') !== $data['tab'])) {
+            app(ClubActivityLogger::class)->record(
+                $athlete->club_id,
+                'athlete.view',
+                $data['tab'] === 'identity' ? 'Άνοιξε καρτέλα ΑΜΚΑ' : 'Άνοιξε καρτέλα υγείας',
+                'Άνοιξε την καρτέλα του αθλητή '.$name.', ενότητα '.$tabLabel.'.',
+                'athlete',
+                $athlete->id,
+                [
+                    'kind' => 'read',
+                    'tab' => $data['tab'],
+                    'result' => 'Η προβολή καταγράφηκε.',
+                ],
+            );
+        }
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->noContent();
+        }
+
+        return back();
     }
 
     public function update(Request $request, string $id, AmkaService $amka): RedirectResponse
