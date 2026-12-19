@@ -7,6 +7,7 @@ use App\Models\Facility;
 use App\Models\Sport;
 use App\Models\SportMatch;
 use App\Support\CoachClassScope;
+use App\Support\ParentChildScope;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -29,21 +30,26 @@ class MatchController extends ClubResourceController
         }
 
         $allowedClassIds = CoachClassScope::classIdsForRequest($request);
-        if ($allowedClassIds === null) {
+        if ($allowedClassIds !== null) {
+            $sport = CoachClassScope::sportForRequest($request);
+
+            return $builder->where(function (Builder $query) use ($allowedClassIds, $sport) {
+                $query->whereIn('academy_class_id', $allowedClassIds === [] ? ['00000000-0000-0000-0000-000000000000'] : $allowedClassIds);
+                if ($sport) {
+                    $query->orWhere(function (Builder $inner) use ($sport) {
+                        $inner->whereNull('academy_class_id')
+                            ->where('meta->sport', $sport);
+                    });
+                }
+            });
+        }
+
+        $parentClassIds = ParentChildScope::classIdsForRequest($request);
+        if ($parentClassIds === null) {
             return $builder;
         }
 
-        $sport = CoachClassScope::sportForRequest($request);
-
-        return $builder->where(function (Builder $query) use ($allowedClassIds, $sport) {
-            $query->whereIn('academy_class_id', $allowedClassIds === [] ? ['00000000-0000-0000-0000-000000000000'] : $allowedClassIds);
-            if ($sport) {
-                $query->orWhere(function (Builder $inner) use ($sport) {
-                    $inner->whereNull('academy_class_id')
-                        ->where('meta->sport', $sport);
-                });
-            }
-        });
+        return $builder->whereIn('academy_class_id', ParentChildScope::queryIds($parentClassIds));
     }
 
     public function index(Request $request): Response
@@ -51,12 +57,14 @@ class MatchController extends ClubResourceController
         $this->repairLegacyMatches($request);
 
         $clubId = $this->clubId($request);
-        $allowedClassIds = CoachClassScope::classIdsForRequest($request);
+        $allowedClassIds = CoachClassScope::classIdsForRequest($request)
+            ?? ParentChildScope::classIdsForRequest($request);
         $coachSport = CoachClassScope::sportForRequest($request);
+        $canManage = ParentChildScope::classIdsForRequest($request) === null;
         $classes = AcademyClass::query()->withoutGlobalScopes()
             ->where('club_id', $clubId)
             ->when($allowedClassIds !== null, function ($query) use ($allowedClassIds) {
-                $query->whereIn('id', $allowedClassIds === [] ? ['00000000-0000-0000-0000-000000000000'] : $allowedClassIds);
+                $query->whereIn('id', ParentChildScope::queryIds($allowedClassIds));
             })
             ->orderBy('name')
             ->get(['id', 'name', 'sport']);
@@ -101,11 +109,14 @@ class MatchController extends ClubResourceController
             'sports' => $sports,
             'classes' => $classes,
             'facilities' => $facilities,
+            'canManage' => $canManage,
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
+        ParentChildScope::denyWrites($request);
+
         $payload = $this->validatedMatch($request);
         $this->assertCoachMatch($request, $payload);
         $this->clubResourceStore($request, SportMatch::class, $payload);
@@ -115,12 +126,21 @@ class MatchController extends ClubResourceController
 
     public function update(Request $request, string $id): RedirectResponse
     {
+        ParentChildScope::denyWrites($request);
+
         $record = $this->clubQuery(SportMatch::class, $request)->findOrFail($id);
         $payload = $this->validatedMatch($request, is_array($record->meta) ? $record->meta : []);
         $this->assertCoachMatch($request, $payload);
         $this->clubResourceUpdate($request, SportMatch::class, $id, $payload);
 
         return $this->redirectToIndex('admin.matches', 'Ο αγώνας ενημερώθηκε.');
+    }
+
+    public function destroy(Request $request, string $id): RedirectResponse
+    {
+        ParentChildScope::denyWrites($request);
+
+        return parent::destroy($request, $id);
     }
 
     /**

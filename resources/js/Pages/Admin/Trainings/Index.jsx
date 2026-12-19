@@ -44,6 +44,7 @@ export default function Index({
     missingAttendance = [],
     missingAttendanceCount = 0,
     filters = {},
+    canManage = true,
 }) {
     const flash = usePage().props.flash;
     const rows = items?.data ?? [];
@@ -150,8 +151,11 @@ export default function Index({
             <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <h2 className="text-xl font-semibold text-ts-fg">{title}</h2>
-                    {subtitle && <p className="text-sm text-ts-muted">{subtitle}</p>}
+                    {canManage
+                        ? subtitle && <p className="text-sm text-ts-muted">{subtitle}</p>
+                        : <p className="text-sm text-ts-muted">Προπονήσεις των τμημάτων του παιδιού σου.</p>}
                 </div>
+                {canManage && (
                 <div className="flex flex-wrap gap-2">
                     <button type="button" className={btnSecondary} onClick={() => setRecurringOpen(true)}>
                         Επαναλαμβανόμενες προπονήσεις
@@ -190,6 +194,7 @@ export default function Index({
                         + Νέα προπόνηση
                     </button>
                 </div>
+                )}
             </div>
 
             {missingAttendanceCount > 0 && (
@@ -225,7 +230,7 @@ export default function Index({
                 <table className="min-w-full text-sm">
                     <thead className="bg-ts-surface-2 text-xs uppercase text-ts-muted">
                         <tr>
-                            <th className="px-3 py-2" />
+                            {canManage && <th className="px-3 py-2" />}
                             <th className="px-3 py-2 text-left">Ημερομηνία</th>
                             <th className="px-3 py-2 text-left">Έναρξη</th>
                             <th className="px-3 py-2 text-left">Λήξη</th>
@@ -233,15 +238,17 @@ export default function Index({
                             <th className="px-3 py-2 text-left">Άθλημα</th>
                             <th className="px-3 py-2 text-left">Τμήμα</th>
                             <th className="px-3 py-2 text-left">Σημειώσεις</th>
-                            <th className="px-3 py-2 text-right">Ενέργειες</th>
+                            {canManage && <th className="px-3 py-2 text-right">Ενέργειες</th>}
                         </tr>
                     </thead>
                     <tbody>
                         {rows.map((row) => (
                             <tr key={row.id} className="border-t border-ts-border">
+                                {canManage && (
                                 <td className="px-3 py-2">
                                     <input type="checkbox" checked={selected.includes(row.id)} onChange={() => toggle(row.id)} />
                                 </td>
+                                )}
                                 <td className="px-3 py-2">{row.date_label || row.date || '—'}</td>
                                 <td className="px-3 py-2">{row.start_time}</td>
                                 <td className="px-3 py-2">{row.end_time}</td>
@@ -249,6 +256,7 @@ export default function Index({
                                 <td className="px-3 py-2">{row.sport}</td>
                                 <td className="px-3 py-2">{row.class_name}</td>
                                 <td className="px-3 py-2">{row.notes}</td>
+                                {canManage && (
                                 <td className="px-3 py-2 text-right">
                                     <button type="button" className="mr-2 text-ts-accent" onClick={() => openEdit(row)}>
                                         Επεξεργασία
@@ -265,12 +273,15 @@ export default function Index({
                                         Διαγραφή
                                     </button>
                                 </td>
+                                )}
                             </tr>
                         ))}
                         {!rows.length && (
                             <tr>
-                                <td colSpan={9} className="px-3 py-8 text-center text-ts-muted">
-                                    Πάτα «+ Νέα προπόνηση» για να προσθέσεις την πρώτη.
+                                <td colSpan={canManage ? 9 : 7} className="px-3 py-8 text-center text-ts-muted">
+                                    {canManage
+                                        ? 'Πάτα «+ Νέα προπόνηση» για να προσθέσεις την πρώτη.'
+                                        : 'Δεν υπάρχουν προπονήσεις για το παιδί σου.'}
                                 </td>
                             </tr>
                         )}

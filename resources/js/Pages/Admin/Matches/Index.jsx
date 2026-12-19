@@ -32,6 +32,7 @@ export default function Index({
     facilities = [],
     sports = [],
     filters = {},
+    canManage = true,
 }) {
     const flash = usePage().props.flash;
     const isCoach = usePage().props.auth?.user?.role === 'coach';
@@ -81,9 +82,12 @@ export default function Index({
 
             <div className="mb-4">
                 <h2 className="text-xl font-semibold text-ts-fg">{title}</h2>
-                {subtitle && <p className="text-sm text-ts-muted">{subtitle}</p>}
+                {canManage
+                    ? subtitle && <p className="text-sm text-ts-muted">{subtitle}</p>
+                    : <p className="text-sm text-ts-muted">Αγώνες των τμημάτων του παιδιού σου.</p>}
             </div>
 
+            {canManage && (
             <form
                 className="mb-6 grid gap-3 rounded-lg border border-ts-border bg-ts-surface p-4 sm:grid-cols-2 lg:grid-cols-3"
                 onSubmit={(e) => {
@@ -193,6 +197,7 @@ export default function Index({
                     )}
                 </div>
             </form>
+            )}
 
             <div className="mb-3 flex flex-wrap gap-2">
                 <input className={`${field} max-w-xs`} placeholder="Αναζήτηση" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -222,18 +227,23 @@ export default function Index({
                             <th className="px-3 py-2 text-left">Έδρα</th>
                             <th className="px-3 py-2 text-left">Κατάσταση</th>
                             <th className="px-3 py-2 text-left">Γήπεδο / Χώρος</th>
-                            <th className="px-3 py-2 text-right">Ενέργειες</th>
+                            {canManage && <th className="px-3 py-2 text-right">Ενέργειες</th>}
                         </tr>
                     </thead>
                     <tbody>
                         {rows.map((row) => (
-                            <tr key={row.id} className="cursor-pointer border-t border-ts-border" onClick={() => startEdit(row)}>
+                            <tr
+                                key={row.id}
+                                className={`border-t border-ts-border ${canManage ? 'cursor-pointer' : ''}`}
+                                onClick={() => canManage && startEdit(row)}
+                            >
                                 <td className="px-3 py-2">{row.date_label}</td>
                                 <td className="px-3 py-2">{row.class_name}</td>
                                 <td className="whitespace-pre-line px-3 py-2">{row.opponent_label || row.opponent}</td>
                                 <td className="px-3 py-2">{row.home_away_label}</td>
                                 <td className="px-3 py-2">{row.status_label}</td>
                                 <td className="px-3 py-2">{row.venue}</td>
+                                {canManage && (
                                 <td className="px-3 py-2 text-right">
                                     <button
                                         type="button"
@@ -246,12 +256,13 @@ export default function Index({
                                         Διαγραφή
                                     </button>
                                 </td>
+                                )}
                             </tr>
                         ))}
                         {!rows.length && (
                             <tr>
-                                <td colSpan={7} className="px-3 py-8 text-center text-ts-muted">
-                                    Δεν υπάρχουν αγώνες ακόμη.
+                                <td colSpan={canManage ? 7 : 6} className="px-3 py-8 text-center text-ts-muted">
+                                    {canManage ? 'Δεν υπάρχουν αγώνες ακόμη.' : 'Δεν υπάρχουν αγώνες για το παιδί σου.'}
                                 </td>
                             </tr>
                         )}

@@ -8,6 +8,7 @@ use App\Models\Sport;
 use App\Models\Training;
 use App\Services\Trainings\MissingAttendanceTrainings;
 use App\Support\CoachClassScope;
+use App\Support\ParentChildScope;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -37,7 +38,7 @@ class TrainingController extends ClubResourceController
             return $builder;
         }
 
-        $allowedClassIds = CoachClassScope::classIdsForRequest($request);
+        $allowedClassIds = $this->scopedClassIds($request);
         if ($allowedClassIds === null) {
             return $builder;
         }
@@ -49,14 +50,30 @@ class TrainingController extends ClubResourceController
         return $builder->whereIn('academy_class_id', $allowedClassIds);
     }
 
+    /**
+     * Coach sport scope, or a parent's linked children. Null means the whole club.
+     *
+     * @return list<string>|null
+     */
+    private function scopedClassIds(Request $request): ?array
+    {
+        $coachClassIds = CoachClassScope::classIdsForRequest($request);
+        if ($coachClassIds !== null) {
+            return $coachClassIds;
+        }
+
+        return ParentChildScope::classIdsForRequest($request);
+    }
+
     public function index(Request $request): Response
     {
         $this->classLookup = [];
         $response = parent::index($request);
 
         $clubId = $this->clubId($request);
-        $allowedClassIds = CoachClassScope::classIdsForRequest($request);
-        $missing = $this->missingAttendance->forClub($clubId, $allowedClassIds);
+        $allowedClassIds = $this->scopedClassIds($request);
+        $canManage = ParentChildScope::classIdsForRequest($request) === null;
+        $missing = $canManage ? $this->missingAttendance->forClub($clubId, $allowedClassIds) : [];
 
         $classesQuery = AcademyClass::query()->withoutGlobalScopes()
             ->where('club_id', $clubId)
@@ -87,6 +104,7 @@ class TrainingController extends ClubResourceController
                 ->where('club_id', $clubId)
                 ->orderBy('name')
                 ->get(['id', 'name']),
+            'canManage' => $canManage,
         ]);
     }
 
@@ -129,6 +147,8 @@ class TrainingController extends ClubResourceController
 
     public function store(Request $request): RedirectResponse
     {
+        ParentChildScope::denyWrites($request);
+
         $payload = $this->validatedTraining($request);
         $this->clubResourceStore($request, Training::class, $payload);
         $this->syncClassAttendance($request, $payload);
@@ -138,6 +158,8 @@ class TrainingController extends ClubResourceController
 
     public function update(Request $request, string $id): RedirectResponse
     {
+        ParentChildScope::denyWrites($request);
+
         $payload = $this->validatedTraining($request, false);
         if (isset($payload['meta'])) {
             $record = $this->clubQuery(Training::class, $request)->findOrFail($id);
@@ -150,8 +172,17 @@ class TrainingController extends ClubResourceController
         return $this->redirectToIndex('admin.trainings', 'Η προπόνηση ενημερώθηκε.');
     }
 
+    public function destroy(Request $request, string $id): RedirectResponse
+    {
+        ParentChildScope::denyWrites($request);
+
+        return parent::destroy($request, $id);
+    }
+
     public function remindTomorrow(Request $request): RedirectResponse
     {
+        ParentChildScope::denyWrites($request);
+
         $start = now()->addDay()->startOfDay();
         $end = $start->copy()->endOfDay();
 
@@ -170,6 +201,8 @@ class TrainingController extends ClubResourceController
 
     public function bulkUpdate(Request $request): RedirectResponse
     {
+        ParentChildScope::denyWrites($request);
+
         $data = $request->validate([
             'ids' => ['required', 'array', 'min:1'],
             'ids.*' => ['uuid'],
@@ -210,6 +243,8 @@ class TrainingController extends ClubResourceController
 
     public function bulkDestroy(Request $request): RedirectResponse
     {
+        ParentChildScope::denyWrites($request);
+
         $data = $request->validate([
             'ids' => ['required', 'array', 'min:1'],
             'ids.*' => ['uuid'],
@@ -224,6 +259,8 @@ class TrainingController extends ClubResourceController
 
     public function createRecurring(Request $request): RedirectResponse
     {
+        ParentChildScope::denyWrites($request);
+
         $data = $request->validate([
             'weekdays' => ['required', 'array', 'min:1'],
             'weekdays.*' => ['integer', 'min:0', 'max:6'],
