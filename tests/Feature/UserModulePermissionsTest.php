@@ -53,10 +53,7 @@ class UserModulePermissionsTest extends TestCase
             ->get(route('dashboard'))
             ->assertOk()
             ->assertInertia(function (Assert $page) use (&$props) {
-                $page->component('Admin/Dashboard')
-                    ->where('showFinance', false)
-                    ->where('showRentals', false)
-                    ->where('money', null)
+                $page->component('Admin/CoachHome')
                     ->where('auth.user.role', 'coach');
                 $props = $page->toArray()['props'] ?? [];
             });

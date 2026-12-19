@@ -557,6 +557,12 @@ class AthleteController extends Controller
             ->with(['classes:id,name'])
             ->findOrFail($id);
 
+        $allowedClassIds = $this->coachClassIds($request);
+        if ($allowedClassIds !== null) {
+            $athleteClassIds = $athlete->classes->pluck('id')->map(fn ($classId) => (string) $classId)->all();
+            abort_unless(array_intersect($athleteClassIds, $allowedClassIds) !== [], 404);
+        }
+
         $canAmka = $this->canAccessAmka($request);
         $seasonStart = $seasonLedger->resolveSeasonStart(
             $request->query('season_start', $seasonLedger->currentSeasonStart()),

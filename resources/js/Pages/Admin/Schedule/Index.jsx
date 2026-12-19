@@ -66,8 +66,8 @@ export default function Index({
 }) {
     const flash = usePage().props.flash;
     const isCoach = usePage().props.auth?.user?.role === 'coach';
-    const [sportFilter, setSportFilter] = useState('');
-    const [classFilter, setClassFilter] = useState('');
+    const [sportFilter, setSportFilter] = useState(() => (isCoach ? sports[0] || '' : ''));
+    const [classFilter, setClassFilter] = useState(() => (isCoach ? classes[0]?.id || '' : ''));
     const [week, setWeek] = useState(() => startOfWeekMonday(weekStart ? new Date(`${weekStart}T12:00:00`) : new Date()));
     const [open, setOpen] = useState(false);
     const [editing, setEditing] = useState(null);
@@ -191,7 +191,7 @@ export default function Index({
                             setClassFilter('');
                         }}
                     >
-                        <option value="">Όλα τα αθλήματα</option>
+                        {!isCoach && <option value="">Όλα τα αθλήματα</option>}
                         {sports.map((s) => (
                             <option key={s} value={s}>
                                 {s}
@@ -206,7 +206,7 @@ export default function Index({
                         value={classFilter}
                         onChange={(e) => setClassFilter(e.target.value)}
                     >
-                        <option value="">Όλα τα τμήματα</option>
+                        {!isCoach && <option value="">Όλα τα τμήματα</option>}
                         {classesForSport.map((c) => (
                             <option key={c.id} value={c.id}>
                                 {c.name}

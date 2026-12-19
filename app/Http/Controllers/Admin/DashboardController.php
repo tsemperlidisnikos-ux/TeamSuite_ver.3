@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Portal\CoachPortalController;
 use App\Models\Athlete;
 use App\Models\ClubSeason;
 use App\Models\ClubSetting;
@@ -41,6 +42,10 @@ class DashboardController extends Controller
 
         if ($role === Roles::DOCTOR) {
             return $this->doctorDashboard($request, $club);
+        }
+
+        if ($role === Roles::COACH) {
+            return app(CoachPortalController::class)->desktop($request);
         }
 
         $today = now()->toDateString();

@@ -241,6 +241,12 @@ class TrainingController extends ClubResourceController
             'weekday_times' => ['nullable', 'array'],
         ]);
 
+        $allowedClassIds = CoachClassScope::classIdsForRequest($request);
+        if ($allowedClassIds !== null) {
+            $classId = (string) ($data['academy_class_id'] ?? '');
+            abort_unless($classId !== '' && CoachClassScope::allowsClass($allowedClassIds, $classId), 404);
+        }
+
         $startDate = ! empty($data['start_date']) ? Carbon::parse($data['start_date'])->startOfDay() : now()->startOfDay();
         $endDate = ! empty($data['end_date'])
             ? Carbon::parse($data['end_date'])->endOfDay()
@@ -322,6 +328,18 @@ class TrainingController extends ClubResourceController
             'attendance_required' => ['nullable', 'boolean'],
             'location' => ['nullable', 'string', 'max:160'],
         ]);
+
+        $allowedClassIds = CoachClassScope::classIdsForRequest($request);
+        if ($allowedClassIds !== null) {
+            $classId = (string) ($data['academy_class_id'] ?? '');
+            if ($classId !== '' || $creating) {
+                abort_unless($classId !== '' && CoachClassScope::allowsClass($allowedClassIds, $classId), 404);
+            }
+            $coachSport = CoachClassScope::sportForRequest($request);
+            if ($coachSport) {
+                $data['sport'] = $coachSport;
+            }
+        }
 
         $startsAt = $data['starts_at'] ?? null;
         if (! empty($data['date'])) {

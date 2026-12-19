@@ -9,6 +9,7 @@ use App\Models\Facility;
 use App\Models\RentalBooking;
 use App\Models\SportMatch;
 use App\Models\Training;
+use App\Support\CoachClassScope;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -39,15 +40,31 @@ class CalendarController extends Controller
 
         $facilityNameById = $facilities->pluck('name', 'id');
 
+        $allowedClassIds = CoachClassScope::classIdsForRequest($request);
+        $coachSport = CoachClassScope::sportForRequest($request);
+
         $trainings = $this->clubQuery(Training::class, $request)
             ->whereBetween('starts_at', [$start, $end])
+            ->when($allowedClassIds !== null, function ($query) use ($allowedClassIds) {
+                $query->whereIn('academy_class_id', $allowedClassIds === [] ? ['00000000-0000-0000-0000-000000000000'] : $allowedClassIds);
+            })
             ->orderBy('starts_at')
             ->get(['id', 'title', 'starts_at', 'ends_at', 'status', 'academy_class_id', 'facility_id', 'notes']);
 
         $matches = $this->clubQuery(SportMatch::class, $request)
             ->whereBetween('starts_at', [$start, $end])
+            ->when($allowedClassIds !== null, function ($query) use ($allowedClassIds, $coachSport) {
+                $query->where(function ($inner) use ($allowedClassIds, $coachSport) {
+                    $inner->whereIn('academy_class_id', $allowedClassIds === [] ? ['00000000-0000-0000-0000-000000000000'] : $allowedClassIds);
+                    if ($coachSport) {
+                        $inner->orWhere(function ($open) use ($coachSport) {
+                            $open->whereNull('academy_class_id')->where('meta->sport', $coachSport);
+                        });
+                    }
+                });
+            })
             ->orderBy('starts_at')
-            ->get(['id', 'opponent', 'starts_at', 'venue', 'status', 'academy_class_id']);
+            ->get(['id', 'opponent', 'starts_at', 'venue', 'status', 'academy_class_id', 'meta']);
 
         $rentals = $this->clubQuery(RentalBooking::class, $request)
             ->whereBetween('starts_at', [$start, $end])
@@ -129,6 +146,9 @@ class CalendarController extends Controller
         $next = $start->copy()->addMonth();
 
         $classes = $this->clubQuery(AcademyClass::class, $request)
+            ->when($allowedClassIds !== null, function ($query) use ($allowedClassIds) {
+                $query->whereIn('id', $allowedClassIds === [] ? ['00000000-0000-0000-0000-000000000000'] : $allowedClassIds);
+            })
             ->orderBy('name')
             ->get(['id', 'name']);
 

@@ -41,17 +41,41 @@ final class Navigation
     }
 
     /**
+     * Sidebar labels used when the signed-in club role is coach.
+     *
+     * @return array<string, string>
+     */
+    public static function coachLabels(): array
+    {
+        return [
+            'dashboard' => 'Αρχική',
+            'calendar' => 'Ημερολόγιο',
+            'classes' => 'Τα Τμήματά μου',
+            'trainings' => 'Προπονήσεις',
+            'matches' => 'Αγώνες',
+            'attendance' => 'Απουσίες / Παρουσίες',
+            'announcements' => 'Ανακοινώσεις',
+            'athletes' => 'Αθλητές',
+            'schedule' => 'Πρόγραμμα',
+            'partnerBusinesses' => 'Συμβεβλημένες Επιχειρήσεις',
+            'photos' => 'Φωτογραφίες',
+            'settings' => 'Ρυθμίσεις',
+        ];
+    }
+
+    /**
      * Flat sidebar items filtered by enabled modules.
      *
      * @param  list<string>|null  $enabledModuleIds
      * @return list<array{id: string, label: string, route: string}>
      */
-    public static function adminItems(?array $enabledModuleIds = null): array
+    public static function adminItems(?array $enabledModuleIds = null, ?string $role = null): array
     {
         $enabled = $enabledModuleIds === null ? null : array_flip($enabledModuleIds);
+        $labels = $role === Roles::COACH ? self::coachLabels() : [];
 
         return array_values(array_filter(
-            array_map(function (array $item) use ($enabled) {
+            array_map(function (array $item) use ($enabled, $labels) {
                 if ($item['route'] === null) {
                     return null;
                 }
@@ -61,7 +85,7 @@ final class Navigation
 
                 return [
                     'id' => $item['id'],
-                    'label' => $item['label'],
+                    'label' => $labels[$item['id']] ?? $item['label'],
                     'route' => $item['route'],
                 ];
             }, self::academyModules()),

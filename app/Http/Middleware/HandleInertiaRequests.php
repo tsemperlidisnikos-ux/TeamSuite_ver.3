@@ -34,6 +34,9 @@ class HandleInertiaRequests extends Middleware
         $enabledModules = $user
             ? $user->allowedModulesInClub($clubModules, $club)
             : $clubModules;
+        $navRole = $user && ! $user->is_platform_admin
+            ? $user->roleInClub($club)
+            : null;
 
         return [
             ...parent::share($request),
@@ -72,7 +75,7 @@ class HandleInertiaRequests extends Middleware
                 ),
             ] : null,
             'navigation' => [
-                'items' => Navigation::adminItems($enabledModules),
+                'items' => Navigation::adminItems($enabledModules, $navRole),
                 'groups' => Navigation::adminGroups($enabledModules),
                 'modules' => $enabledModules,
             ],

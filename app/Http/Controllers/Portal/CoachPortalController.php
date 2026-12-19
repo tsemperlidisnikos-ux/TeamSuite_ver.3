@@ -18,6 +18,7 @@ use App\Models\Scopes\ClubScope;
 use App\Models\StaffMember;
 use App\Models\Training;
 use App\Services\Audit\ClubActivityLogger;
+use App\Services\Trainings\MissingAttendanceTrainings;
 use App\Support\CoachClassScope;
 use App\Support\PreferredNotifyEmail;
 use App\Support\ProgressRating;
@@ -53,13 +54,7 @@ class CoachPortalController extends Controller
 
         $coach = $this->resolveCoach($user, $clubId);
 
-        $myClasses = $coach && $clubId
-            ? AcademyClass::query()->withoutGlobalScopes()
-                ->where('club_id', $clubId)
-                ->where('coach_id', $coach->id)
-                ->orderBy('name')
-                ->get(['id', 'name'])
-            : collect();
+        $myClasses = $this->visibleClasses($user, $clubId);
 
         $classIds = $myClasses->pluck('id');
 
@@ -118,9 +113,71 @@ class CoachPortalController extends Controller
             'attendance_today' => $attendanceByClass,
             'attendance_date' => $date,
             'today' => $today,
+            'missing_attendance_count' => $clubId
+                ? count(app(MissingAttendanceTrainings::class)->forClub($clubId, $classIds->all()))
+                : 0,
             'progress_reports' => $ratings['reports'],
             'progress_latest_by_athlete' => $ratings['latest_by_athlete'],
             'progress_skill_labels' => ProgressRating::skillLabels(),
+        ]);
+    }
+
+    public function desktop(Request $request): Response
+    {
+        $user = $request->user();
+        $club = $request->attributes->get('currentClub') ?? $user?->activeClub;
+        abort_unless($user && $club && $user->roleInClub($club) === Roles::COACH, 403);
+
+        $clubId = $club->id;
+        $today = now()->toDateString();
+        $date = $this->resolveDate($request->query('date'), $today);
+        $coach = $this->resolveCoach($user, $clubId);
+        $myClasses = $this->visibleClasses($user, $clubId);
+        $classIds = $myClasses->pluck('id');
+        $facilityNames = Facility::query()->withoutGlobalScopes()
+            ->where('club_id', $clubId)
+            ->pluck('name', 'id');
+        $trainings = $this->coachTrainings($clubId, $classIds, $myClasses, $facilityNames);
+        $announcements = Announcement::query()
+            ->withoutGlobalScope(ClubScope::class)
+            ->where('club_id', $clubId)
+            ->latest('published_at')
+            ->limit(20)
+            ->get(['id', 'title', 'body', 'published_at', 'meta']);
+        $athleteCount = $classIds->isEmpty()
+            ? 0
+            : Athlete::query()->withoutGlobalScopes()
+                ->where('club_id', $clubId)
+                ->where('status', '!=', 'inactive')
+                ->whereHas('classes', fn ($q) => $q->whereIn('academy_classes.id', $classIds))
+                ->count();
+        $rosterByClass = $this->rosterByClass($clubId, $myClasses);
+        $attendanceByClass = $this->attendanceForDate($clubId, $classIds, $date);
+
+        return Inertia::render('Admin/CoachHome', [
+            'coach' => $coach ? [
+                'id' => $coach->id,
+                'first_name' => $coach->first_name,
+                'last_name' => $coach->last_name,
+                'sport' => $coach->sport,
+            ] : null,
+            'classes' => $myClasses->map(fn (AcademyClass $c) => [
+                'id' => $c->id,
+                'name' => $c->name,
+            ])->values(),
+            'trainings' => $trainings->values(),
+            'announcements' => $announcements->map(fn (Announcement $a) => [
+                'id' => $a->id,
+                'title' => $a->title,
+                'published_at' => optional($a->published_at)?->toIso8601String(),
+            ])->values(),
+            'classes_count' => $myClasses->count(),
+            'athlete_count' => $athleteCount,
+            'roster_by_class' => $rosterByClass,
+            'attendance_today' => $attendanceByClass,
+            'attendance_date' => $date,
+            'today' => $today,
+            'missing_attendance_count' => count(app(MissingAttendanceTrainings::class)->forClub($clubId, $classIds->all())),
         ]);
     }
 
@@ -137,10 +194,7 @@ class CoachPortalController extends Controller
         $coach = $this->resolveCoach($user, $clubId);
         abort_unless($coach, 403, 'Δεν βρέθηκε σύνδεση προπονητή.');
 
-        $classIds = AcademyClass::query()->withoutGlobalScopes()
-            ->where('club_id', $clubId)
-            ->where('coach_id', $coach->id)
-            ->pluck('id');
+        $classIds = collect(CoachClassScope::classIdsFor($user, $club) ?? []);
 
         $data = $request->validate([
             'athlete_id' => 'required|uuid',
@@ -238,9 +292,11 @@ class CoachPortalController extends Controller
             return back()->with('error', 'Δεν βρέθηκε σύνδεση προπονητή.');
         }
 
+        $allowedClassIds = CoachClassScope::classIdsFor($user, $club) ?? [];
+        abort_unless(CoachClassScope::allowsClass($allowedClassIds, $data['class_id']), 404);
+
         $class = AcademyClass::query()->withoutGlobalScopes()
             ->where('club_id', $clubId)
-            ->where('coach_id', $coach->id)
             ->whereKey($data['class_id'])
             ->firstOrFail();
 
@@ -288,12 +344,7 @@ class CoachPortalController extends Controller
             return back()->with('error', 'Δεν βρέθηκε σύνδεση προπονητή.');
         }
 
-        $ownClassIds = AcademyClass::query()->withoutGlobalScopes()
-            ->where('club_id', $clubId)
-            ->where('coach_id', $coach->id)
-            ->pluck('id')
-            ->map(fn ($id) => (string) $id)
-            ->all();
+        $ownClassIds = CoachClassScope::classIdsFor($user, $club) ?? [];
 
         $ownAthleteIds = $ownClassIds === []
             ? []
@@ -662,6 +713,28 @@ class CoachPortalController extends Controller
         }
 
         return CoachClassScope::resolveCoach($user, $clubId);
+    }
+
+    /**
+     * @return Collection<int, AcademyClass>
+     */
+    private function visibleClasses($user, ?string $clubId): Collection
+    {
+        if (! $user || ! $clubId) {
+            return collect();
+        }
+
+        $club = $user->activeClub;
+        $ids = CoachClassScope::classIdsFor($user, $club) ?? [];
+        if ($ids === []) {
+            return collect();
+        }
+
+        return AcademyClass::query()->withoutGlobalScopes()
+            ->where('club_id', $clubId)
+            ->whereIn('id', $ids)
+            ->orderBy('name')
+            ->get(['id', 'name']);
     }
 
     private function resolveDate(mixed $raw, string $fallback): string

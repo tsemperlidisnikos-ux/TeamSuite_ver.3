@@ -6,7 +6,9 @@ use App\Models\AcademyClass;
 use App\Models\Facility;
 use App\Models\Sport;
 use App\Models\SportMatch;
+use App\Support\CoachClassScope;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Response;
@@ -18,13 +20,44 @@ class MatchController extends ClubResourceController
         return 'matches';
     }
 
+    protected function clubQuery(string $modelClass, Request $request): Builder
+    {
+        $builder = parent::clubQuery($modelClass, $request);
+
+        if ($modelClass !== SportMatch::class) {
+            return $builder;
+        }
+
+        $allowedClassIds = CoachClassScope::classIdsForRequest($request);
+        if ($allowedClassIds === null) {
+            return $builder;
+        }
+
+        $sport = CoachClassScope::sportForRequest($request);
+
+        return $builder->where(function (Builder $query) use ($allowedClassIds, $sport) {
+            $query->whereIn('academy_class_id', $allowedClassIds === [] ? ['00000000-0000-0000-0000-000000000000'] : $allowedClassIds);
+            if ($sport) {
+                $query->orWhere(function (Builder $inner) use ($sport) {
+                    $inner->whereNull('academy_class_id')
+                        ->where('meta->sport', $sport);
+                });
+            }
+        });
+    }
+
     public function index(Request $request): Response
     {
         $this->repairLegacyMatches($request);
 
         $clubId = $this->clubId($request);
+        $allowedClassIds = CoachClassScope::classIdsForRequest($request);
+        $coachSport = CoachClassScope::sportForRequest($request);
         $classes = AcademyClass::query()->withoutGlobalScopes()
             ->where('club_id', $clubId)
+            ->when($allowedClassIds !== null, function ($query) use ($allowedClassIds) {
+                $query->whereIn('id', $allowedClassIds === [] ? ['00000000-0000-0000-0000-000000000000'] : $allowedClassIds);
+            })
             ->orderBy('name')
             ->get(['id', 'name', 'sport']);
         $facilities = Facility::query()->withoutGlobalScopes()
@@ -35,6 +68,7 @@ class MatchController extends ClubResourceController
             ->where('club_id', $clubId)
             ->orderBy('name')
             ->pluck('name')
+            ->when($coachSport, fn ($names) => $names->filter(fn ($name) => CoachClassScope::sportsMatch((string) $name, $coachSport)))
             ->values()
             ->all();
 
@@ -73,6 +107,7 @@ class MatchController extends ClubResourceController
     public function store(Request $request): RedirectResponse
     {
         $payload = $this->validatedMatch($request);
+        $this->assertCoachMatch($request, $payload);
         $this->clubResourceStore($request, SportMatch::class, $payload);
 
         return $this->redirectToIndex('admin.matches', 'Ο αγώνας καταχωρήθηκε.');
@@ -82,6 +117,7 @@ class MatchController extends ClubResourceController
     {
         $record = $this->clubQuery(SportMatch::class, $request)->findOrFail($id);
         $payload = $this->validatedMatch($request, is_array($record->meta) ? $record->meta : []);
+        $this->assertCoachMatch($request, $payload);
         $this->clubResourceUpdate($request, SportMatch::class, $id, $payload);
 
         return $this->redirectToIndex('admin.matches', 'Ο αγώνας ενημερώθηκε.');
@@ -108,6 +144,11 @@ class MatchController extends ClubResourceController
             'score_for' => ['nullable', 'integer', 'min:0'],
             'score_against' => ['nullable', 'integer', 'min:0'],
         ]);
+
+        $coachSport = CoachClassScope::sportForRequest($request);
+        if ($coachSport) {
+            $data['sport'] = $coachSport;
+        }
 
         $startsAt = $data['starts_at'] ?? null;
         if (! empty($data['date'])) {
@@ -157,6 +198,22 @@ class MatchController extends ClubResourceController
         }
 
         return $payload;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function assertCoachMatch(Request $request, array $payload): void
+    {
+        $allowedClassIds = CoachClassScope::classIdsForRequest($request);
+        if ($allowedClassIds === null) {
+            return;
+        }
+
+        $classId = (string) ($payload['academy_class_id'] ?? '');
+        if ($classId !== '') {
+            abort_unless(CoachClassScope::allowsClass($allowedClassIds, $classId), 404);
+        }
     }
 
     private function repairLegacyMatches(Request $request): void

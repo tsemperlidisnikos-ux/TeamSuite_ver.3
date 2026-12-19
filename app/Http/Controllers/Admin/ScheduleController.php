@@ -8,6 +8,7 @@ use App\Models\ScheduleSlot;
 use App\Models\Sport;
 use App\Models\SportMatch;
 use App\Models\Training;
+use App\Support\CoachClassScope;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,8 +34,13 @@ class ScheduleController extends ClubResourceController
         }
         $sunday = $monday->copy()->endOfWeek(Carbon::SUNDAY);
 
+        $allowedClassIds = CoachClassScope::classIdsForRequest($request);
+        $coachSport = CoachClassScope::sportForRequest($request);
         $classes = AcademyClass::query()->withoutGlobalScopes()
             ->where('club_id', $clubId)
+            ->when($allowedClassIds !== null, function ($query) use ($allowedClassIds) {
+                $query->whereIn('id', $allowedClassIds === [] ? ['00000000-0000-0000-0000-000000000000'] : $allowedClassIds);
+            })
             ->orderBy('name')
             ->get(['id', 'name', 'sport', 'age_group']);
         $facilities = Facility::query()->withoutGlobalScopes()
@@ -45,10 +51,14 @@ class ScheduleController extends ClubResourceController
             ->where('club_id', $clubId)
             ->orderBy('name')
             ->pluck('name')
+            ->when($coachSport, fn ($names) => $names->filter(fn ($name) => CoachClassScope::sportsMatch((string) $name, $coachSport)))
             ->values();
 
         $slots = ScheduleSlot::query()->withoutGlobalScopes()
             ->where('club_id', $clubId)
+            ->when($allowedClassIds !== null, function ($query) use ($allowedClassIds) {
+                $query->whereIn('academy_class_id', $allowedClassIds === [] ? ['00000000-0000-0000-0000-000000000000'] : $allowedClassIds);
+            })
             ->orderBy('weekday')
             ->orderBy('starts_at')
             ->get();
@@ -57,11 +67,24 @@ class ScheduleController extends ClubResourceController
             ->where('club_id', $clubId)
             ->whereBetween('starts_at', [$monday->copy()->startOfDay(), $sunday->copy()->endOfDay()])
             ->where('status', '!=', 'cancelled')
+            ->when($allowedClassIds !== null, function ($query) use ($allowedClassIds) {
+                $query->whereIn('academy_class_id', $allowedClassIds === [] ? ['00000000-0000-0000-0000-000000000000'] : $allowedClassIds);
+            })
             ->get();
 
         $matches = SportMatch::query()->withoutGlobalScopes()
             ->where('club_id', $clubId)
             ->whereBetween('starts_at', [$monday->copy()->startOfDay(), $sunday->copy()->endOfDay()])
+            ->when($allowedClassIds !== null, function ($query) use ($allowedClassIds, $coachSport) {
+                $query->where(function ($inner) use ($allowedClassIds, $coachSport) {
+                    $inner->whereIn('academy_class_id', $allowedClassIds === [] ? ['00000000-0000-0000-0000-000000000000'] : $allowedClassIds);
+                    if ($coachSport) {
+                        $inner->orWhere(function ($open) use ($coachSport) {
+                            $open->whereNull('academy_class_id')->where('meta->sport', $coachSport);
+                        });
+                    }
+                });
+            })
             ->get();
 
         return $response->with([
@@ -212,6 +235,12 @@ class ScheduleController extends ClubResourceController
             'ends_at' => ['nullable', 'string', 'max:20'],
             'location' => ['nullable', 'string', 'max:160'],
         ]);
+
+        $allowedClassIds = CoachClassScope::classIdsForRequest($request);
+        if ($allowedClassIds !== null) {
+            $classId = (string) ($data['academy_class_id'] ?? '');
+            abort_unless($classId !== '' && CoachClassScope::allowsClass($allowedClassIds, $classId), 404);
+        }
 
         $className = null;
         if (! empty($data['academy_class_id'])) {

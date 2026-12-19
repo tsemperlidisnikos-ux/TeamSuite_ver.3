@@ -34,6 +34,8 @@ export default function Index({
     filters = {},
 }) {
     const flash = usePage().props.flash;
+    const isCoach = usePage().props.auth?.user?.role === 'coach';
+    const coachSport = isCoach ? sports[0] || '' : '';
     const rows = items?.data ?? [];
     const [editingId, setEditingId] = useState(null);
     const [q, setQ] = useState(filters.q || '');
@@ -86,6 +88,9 @@ export default function Index({
                 className="mb-6 grid gap-3 rounded-lg border border-ts-border bg-ts-surface p-4 sm:grid-cols-2 lg:grid-cols-3"
                 onSubmit={(e) => {
                     e.preventDefault();
+                    if (isCoach && coachSport && form.data.sport !== coachSport) {
+                        form.setData('sport', coachSport);
+                    }
                     if (editingId) {
                         form.patch(route(routes.update, editingId), { onSuccess: resetForm });
                     } else {
@@ -108,8 +113,13 @@ export default function Index({
                 </label>
                 <label className="text-xs text-ts-muted">
                     Άθλημα
-                    <select className={`mt-1 ${field}`} value={form.data.sport} onChange={(e) => form.setData('sport', e.target.value)}>
-                        <option value="">—</option>
+                    <select
+                        className={`mt-1 ${field}`}
+                        value={isCoach ? coachSport : form.data.sport}
+                        disabled={isCoach}
+                        onChange={(e) => form.setData('sport', e.target.value)}
+                    >
+                        {!isCoach && <option value="">—</option>}
                         {sports.map((s) => (
                             <option key={s} value={s}>
                                 {s}

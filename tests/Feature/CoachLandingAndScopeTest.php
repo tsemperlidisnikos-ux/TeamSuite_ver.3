@@ -95,6 +95,8 @@ class CoachLandingAndScopeTest extends TestCase
             'sport' => 'Μπάσκετ',
         ]);
 
+        $coach->forceFill(['sport' => 'Μπάσκετ'])->save();
+
         $otherClass = AcademyClass::query()->withoutGlobalScopes()->create([
             'id' => (string) Str::uuid(),
             'club_id' => $club->id,
@@ -136,15 +138,23 @@ class CoachLandingAndScopeTest extends TestCase
         );
     }
 
-    public function test_coach_with_dashboard_permission_lands_on_coach_portal(): void
+    public function test_coach_with_dashboard_permission_lands_on_coach_home(): void
     {
         ['coachUser' => $coachUser] = $this->seedTwoCoachClasses();
 
-        $this->assertSame('portal.coach', ClubHome::routeName($coachUser));
+        $this->assertSame('dashboard', ClubHome::routeName($coachUser));
 
         $this->actingAs($coachUser)
             ->get('/')
-            ->assertRedirect(route('portal.coach'));
+            ->assertRedirect(route('dashboard'));
+
+        $this->actingAs($coachUser)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/CoachHome')
+                ->where('navigation.items.0.label', 'Αρχική')
+            );
     }
 
     public function test_athlete_lands_on_athlete_portal(): void

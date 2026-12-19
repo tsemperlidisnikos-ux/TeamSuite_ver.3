@@ -251,6 +251,9 @@ class PlatformConfigService
             $this->defaultRolePermissions(),
             is_array($stored['clubRolePermissions'] ?? null) ? $stored['clubRolePermissions'] : [],
         );
+        $config['clubRolePermissions']['coach'] = $this->upgradeLegacyCoachPermissions(
+            $config['clubRolePermissions']['coach'] ?? [],
+        );
 
         // Categories/descriptions: stored lists replace defaults per key so platform
         // admin deletions persist (same leftover-index problem as clubRolePermissions).
@@ -522,13 +525,33 @@ class PlatformConfigService
             'secretariat' => array_values(array_diff($all, [])),
             'coach' => [
                 'dashboard', 'calendar', 'athletes', 'classes', 'trainings',
-                'matches', 'schedule', 'attendance', 'announcements', 'settings',
+                'matches', 'schedule', 'attendance', 'announcements', 'photos',
             ],
             'staff' => ['dashboard', 'calendar'],
             'athlete' => ['dashboard', 'schedule', 'attendance', 'fees', 'announcements', 'settings'],
             // Γονείς: συνδρομές παιδιών + προβολή ανακοινώσεων (χωρίς Επισκόπηση συλλόγου).
             'parent' => ['fees', 'announcements', 'settings'],
         ];
+    }
+
+    /**
+     * Clubs that still store the previous coach defaults follow the coach menu.
+     *
+     * @param  list<string>  $permissions
+     * @return list<string>
+     */
+    private function upgradeLegacyCoachPermissions(array $permissions): array
+    {
+        $legacy = [
+            'dashboard', 'calendar', 'athletes', 'classes', 'trainings',
+            'matches', 'schedule', 'attendance', 'announcements', 'settings',
+        ];
+
+        if ($permissions !== $legacy) {
+            return $permissions;
+        }
+
+        return $this->defaultRolePermissions()['coach'];
     }
 
     /**

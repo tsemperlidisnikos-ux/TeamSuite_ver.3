@@ -51,7 +51,7 @@ class PlatformAdminHomeTest extends TestCase
             );
     }
 
-    public function test_platform_admin_can_remove_settings_from_coach_role_permissions(): void
+    public function test_platform_admin_can_remove_photos_from_coach_role_permissions(): void
     {
         $user = User::factory()->create([
             'password' => Hash::make('password'),
@@ -61,24 +61,25 @@ class PlatformAdminHomeTest extends TestCase
         ]);
 
         $defaults = app(PlatformConfigService::class)->defaultRolePermissions();
-        $coachWithoutSettings = array_values(array_filter(
+        $coachWithoutPhotos = array_values(array_filter(
             $defaults['coach'],
-            fn (string $module): bool => $module !== 'settings',
+            fn (string $module): bool => $module !== 'photos',
         ));
 
-        $this->assertContains('settings', $defaults['coach']);
+        $this->assertContains('photos', $defaults['coach']);
+        $this->assertNotContains('settings', $defaults['coach']);
 
         $this->actingAs($user)
             ->post(route('platform.settings.update'), [
                 'clubRolePermissions' => array_merge($defaults, [
-                    'coach' => $coachWithoutSettings,
+                    'coach' => $coachWithoutPhotos,
                 ]),
             ])
             ->assertRedirect();
 
         $config = app(PlatformConfigService::class)->get();
-        $this->assertSame($coachWithoutSettings, $config['clubRolePermissions']['coach']);
-        $this->assertNotContains('settings', $config['clubRolePermissions']['coach']);
+        $this->assertSame($coachWithoutPhotos, $config['clubRolePermissions']['coach']);
+        $this->assertNotContains('photos', $config['clubRolePermissions']['coach']);
         $this->assertSame($defaults['admin'], $config['clubRolePermissions']['admin']);
     }
 

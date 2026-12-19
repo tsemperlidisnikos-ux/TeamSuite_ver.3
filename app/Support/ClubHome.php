@@ -32,9 +32,10 @@ final class ClubHome
 
         $role = (string) $user->roleInClub($club);
 
-        // TeamSuite HomeRoute: coach/athlete land on their portal (not admin dashboard).
+        // Desktop coach login lands on the coach home inside the club layout.
+        // The coach app login still opens /app/coach.
         if ($role === Roles::COACH && in_array('dashboard', $modules, true)) {
-            return 'portal.coach';
+            return 'dashboard';
         }
 
         if ($role === Roles::ATHLETE) {

@@ -204,6 +204,16 @@ export default function AdminLayout({ title, children, compact = false }) {
                         >
                             Μενού
                         </button>
+                        {clubRole === 'coach' ? (
+                            <span className="hidden text-[11px] font-semibold uppercase tracking-[0.16em] text-sky-200 sm:inline">
+                                Coach Portal
+                            </span>
+                        ) : null}
+                        {clubRole === 'athlete' ? (
+                            <span className="hidden text-[11px] font-semibold uppercase tracking-[0.16em] text-sky-200 sm:inline">
+                                Athlete Portal
+                            </span>
+                        ) : null}
                     </div>
 
                     <div

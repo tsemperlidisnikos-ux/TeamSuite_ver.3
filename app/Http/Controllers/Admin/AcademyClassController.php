@@ -16,6 +16,7 @@ use App\Models\Sport;
 use App\Models\Training;
 use App\Services\Trainings\MissingAttendanceTrainings;
 use App\Support\AdminClubResources;
+use App\Support\CoachClassScope;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -43,7 +44,12 @@ class AcademyClassController extends Controller
         $seasonId = trim((string) $request->query('season_id', ''));
         $tab = $request->query('tab', 'active') === 'inactive' ? 'inactive' : 'active';
 
+        $allowedClassIds = CoachClassScope::classIdsForRequest($request);
+
         $items = $this->clubQuery(AcademyClass::class, $request)
+            ->when($allowedClassIds !== null, function ($builder) use ($allowedClassIds) {
+                $builder->whereIn('id', $allowedClassIds === [] ? ['00000000-0000-0000-0000-000000000000'] : $allowedClassIds);
+            })
             ->withCount('athletes')
             ->with(['coach:id,first_name,last_name', 'season:id,name,starts_on,ends_on'])
             ->when($q !== '', function ($builder) use ($q) {
@@ -93,7 +99,7 @@ class AcademyClassController extends Controller
                 'manual_inactive' => (bool) (($c->meta['manual_inactive'] ?? $c->meta['manualInactive'] ?? false)),
             ]);
 
-        $missing = $this->missingAttendance->forClub($this->clubId($request));
+        $missing = $this->missingAttendance->forClub($this->clubId($request), $allowedClassIds);
         $firstMissing = $missing[0] ?? null;
 
         $seasons = $this->clubQuery(ClubSeason::class, $request)
@@ -185,6 +191,8 @@ class AcademyClassController extends Controller
 
     public function show(Request $request, string $id): Response
     {
+        $this->assertCoachCanAccessClass($request, $id);
+
         $class = $this->clubQuery(AcademyClass::class, $request)
             ->with(['coach:id,first_name,last_name'])
             ->findOrFail($id);
@@ -336,6 +344,8 @@ class AcademyClassController extends Controller
             'schedule_summary' => 'nullable|string|max:500',
         ]));
 
+        $this->applyCoachSport($request, $validated);
+
         $class = $this->clubResourceStore($request, AcademyClass::class, $validated);
 
         return redirect()
@@ -353,6 +363,8 @@ class AcademyClassController extends Controller
             'schedule_summary' => 'nullable|string|max:500',
         ]));
 
+        $this->assertCoachCanAccessClass($request, $id);
+        $this->applyCoachSport($request, $validated);
         $this->clubResourceUpdate($request, AcademyClass::class, $id, $validated);
 
         return redirect()
@@ -362,6 +374,7 @@ class AcademyClassController extends Controller
 
     public function destroy(Request $request, string $id): RedirectResponse
     {
+        $this->assertCoachCanAccessClass($request, $id);
         $this->clubResourceDestroy($request, AcademyClass::class, $id);
 
         return redirect()
@@ -376,6 +389,7 @@ class AcademyClassController extends Controller
             'is_primary' => 'boolean',
         ]);
 
+        $this->assertCoachCanAccessClass($request, $id);
         $class = $this->clubQuery(AcademyClass::class, $request)->findOrFail($id);
         $athlete = $this->clubQuery(Athlete::class, $request)->findOrFail($data['athlete_id']);
 
@@ -388,9 +402,27 @@ class AcademyClassController extends Controller
 
     public function detachAthlete(Request $request, string $id, string $athleteId): RedirectResponse
     {
+        $this->assertCoachCanAccessClass($request, $id);
         $class = $this->clubQuery(AcademyClass::class, $request)->findOrFail($id);
         $class->athletes()->detach($athleteId);
 
         return back()->with('success', 'Ο αθλητής αφαιρέθηκε από το τμήμα.');
+    }
+
+    private function assertCoachCanAccessClass(Request $request, string $classId): void
+    {
+        $allowedClassIds = CoachClassScope::classIdsForRequest($request);
+        abort_unless(CoachClassScope::allowsClass($allowedClassIds, $classId), 404);
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     */
+    private function applyCoachSport(Request $request, array &$validated): void
+    {
+        $sport = CoachClassScope::sportForRequest($request);
+        if ($sport) {
+            $validated['sport'] = $sport;
+        }
     }
 }
