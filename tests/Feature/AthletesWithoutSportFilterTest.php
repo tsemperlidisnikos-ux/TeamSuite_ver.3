@@ -84,6 +84,34 @@ class AthletesWithoutSportFilterTest extends TestCase
             );
     }
 
+    public function test_athletes_list_hides_soft_deleted_athletes_without_sport(): void
+    {
+        ['club' => $club, 'user' => $user] = $this->seedAdminClub();
+
+        $deleted = Athlete::query()->withoutGlobalScopes()->create([
+            'id' => (string) Str::uuid(),
+            'club_id' => $club->id,
+            'first_name' => 'Νέος',
+            'last_name' => 'Αθλητής',
+            'status' => 'active',
+            'sport' => '',
+            'gdpr_consent' => 'pending',
+        ]);
+        $deleted->delete();
+
+        $this->actingAs($user)
+            ->get(route('admin.athletes.index', [
+                'status' => 'active',
+                'sport' => 'none',
+            ]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Athletes/Index')
+                ->has('rows.data', 0)
+                ->where('filters.sport', 'none')
+            );
+    }
+
     public function test_sport_name_filter_still_matches_partial_sport(): void
     {
         ['club' => $club, 'user' => $user] = $this->seedAdminClub();

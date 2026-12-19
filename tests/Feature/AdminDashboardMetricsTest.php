@@ -241,4 +241,26 @@ class AdminDashboardMetricsTest extends TestCase
         $this->assertSame(0, $without['classes']);
         $this->assertSame(0, $without['coaches']);
     }
+
+    public function test_soft_deleted_athletes_are_excluded_from_overview_counts(): void
+    {
+        ['club' => $club] = $this->seedClub();
+
+        $athlete = Athlete::query()->withoutGlobalScopes()->create([
+            'id' => (string) Str::uuid(),
+            'club_id' => $club->id,
+            'first_name' => 'Νέος',
+            'last_name' => 'Αθλητής',
+            'status' => 'active',
+            'sport' => '',
+            'monthly_fee' => 0,
+            'gdpr_consent' => 'pending',
+        ]);
+        $athlete->delete();
+
+        $metrics = app(ClubDashboardMetrics::class)->forClub($club->id);
+
+        $this->assertSame(0, (int) collect($metrics['bySport'])->sum('athletes'));
+        $this->assertNull(collect($metrics['bySport'])->firstWhere('sport', 'Χωρίς άθλημα'));
+    }
 }

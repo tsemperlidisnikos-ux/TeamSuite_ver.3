@@ -11,7 +11,10 @@ use App\Models\Coach;
 use App\Models\Expense;
 use App\Models\RentalBooking;
 use App\Models\Revenue;
+use App\Models\Scopes\ClubScope;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -34,12 +37,10 @@ class ClubDashboardMetrics
         $today = $now->toDateString();
         $monthPrefix = $now->format('Y-m');
 
-        $classes = AcademyClass::query()->withoutGlobalScopes()
-            ->where('club_id', $clubId)
+        $classes = $this->clubRecords(AcademyClass::class, $clubId)
             ->get(['id', 'sport', 'club_season_id', 'meta', 'legacy_id']);
 
-        $seasons = ClubSeason::query()->withoutGlobalScopes()
-            ->where('club_id', $clubId)
+        $seasons = $this->clubRecords(ClubSeason::class, $clubId)
             ->get(['id', 'legacy_id', 'is_active', 'starts_on', 'ends_on']);
 
         $classSportById = [];
@@ -60,8 +61,7 @@ class ClubDashboardMetrics
         );
 
         $coachesBySport = $this->countBySportKey(
-            Coach::query()->withoutGlobalScopes()
-                ->where('club_id', $clubId)
+            $this->clubRecords(Coach::class, $clubId)
                 ->where(function ($query) {
                     $query->where('is_active', true)->orWhereNull('is_active');
                 })
@@ -74,8 +74,7 @@ class ClubDashboardMetrics
                 ->map(fn (Coach $coach) => trim((string) $coach->sport))
         );
 
-        $athletes = Athlete::query()->withoutGlobalScopes()
-            ->where('club_id', $clubId)
+        $athletes = $this->clubRecords(Athlete::class, $clubId)
             ->get(['id', 'status', 'sport', 'meta']);
 
         $pivotClassSports = $this->athletePivotClassSports($clubId);
@@ -110,20 +109,16 @@ class ClubDashboardMetrics
             ->values()
             ->all();
 
-        $transactions = AthleteTransaction::query()->withoutGlobalScopes()
-            ->where('club_id', $clubId)
+        $transactions = $this->clubRecords(AthleteTransaction::class, $clubId)
             ->get(['id', 'athlete_id', 'type', 'amount', 'month', 'year', 'created_at', 'meta']);
 
-        $revenues = Revenue::query()->withoutGlobalScopes()
-            ->where('club_id', $clubId)
+        $revenues = $this->clubRecords(Revenue::class, $clubId)
             ->get(['id', 'amount', 'occurred_on', 'cash_account_id', 'meta']);
 
-        $expenses = Expense::query()->withoutGlobalScopes()
-            ->where('club_id', $clubId)
+        $expenses = $this->clubRecords(Expense::class, $clubId)
             ->get(['id', 'amount', 'occurred_on', 'cash_account_id', 'meta']);
 
-        $rentals = RentalBooking::query()->withoutGlobalScopes()
-            ->where('club_id', $clubId)
+        $rentals = $this->clubRecords(RentalBooking::class, $clubId)
             ->get(['id', 'amount', 'status', 'starts_at', 'meta']);
 
         $cashBalance = $this->cashBalance($clubId, $revenues, $expenses);
@@ -313,8 +308,7 @@ class ClubDashboardMetrics
      */
     private function cashBalance(string $clubId, Collection $revenues, Collection $expenses): float
     {
-        $accounts = CashAccount::query()->withoutGlobalScopes()
-            ->where('club_id', $clubId)
+        $accounts = $this->clubRecords(CashAccount::class, $clubId)
             ->get(['id', 'legacy_id', 'opening_balance']);
 
         if ($accounts->isEmpty()) {
@@ -655,5 +649,17 @@ class ClubDashboardMetrics
         }
 
         return optional($booking->starts_at)?->toDateString() ?? '';
+    }
+
+    /**
+     * Club-scoped query that still respects soft deletes.
+     *
+     * @param  class-string<Model>  $modelClass
+     */
+    private function clubRecords(string $modelClass, string $clubId): Builder
+    {
+        return $modelClass::query()
+            ->withoutGlobalScope(ClubScope::class)
+            ->where('club_id', $clubId);
     }
 }

@@ -8,6 +8,7 @@ use App\Models\ClubSeason;
 use App\Models\ClubSetting;
 use App\Models\RegistrationApplication;
 use App\Models\RentalBooking;
+use App\Models\Scopes\ClubScope;
 use App\Services\Admin\ClubDashboardMetrics;
 use App\Support\ClubHome;
 use App\Support\ClubSetupWizard;
@@ -58,7 +59,7 @@ class DashboardController extends Controller
             || in_array('rental', $permissions, true);
 
         $rentalsToday = $showRentals
-            ? RentalBooking::query()->withoutGlobalScopes()
+            ? RentalBooking::query()->withoutGlobalScope(ClubScope::class)
                 ->where('club_id', $clubId)
                 ->whereDate('starts_at', $today)
                 ->whereNotIn('status', ['cancelled', 'rejected'])
@@ -66,13 +67,13 @@ class DashboardController extends Controller
             : 0;
 
         $pendingApplications = in_array('athletes', $permissions, true) || $role === Roles::ADMIN
-            ? RegistrationApplication::query()->withoutGlobalScopes()
+            ? RegistrationApplication::query()->withoutGlobalScope(ClubScope::class)
                 ->where('club_id', $clubId)
                 ->whereIn('status', ['pending', 'new', 'waiting'])
                 ->count()
             : 0;
 
-        $season = ClubSeason::query()->withoutGlobalScopes()
+        $season = ClubSeason::query()->withoutGlobalScope(ClubScope::class)
             ->where('club_id', $clubId)
             ->where('is_active', true)
             ->first(['name']);
@@ -118,7 +119,7 @@ class DashboardController extends Controller
 
     private function doctorDashboard(Request $request, $club): Response
     {
-        $athletes = Athlete::query()->withoutGlobalScopes()
+        $athletes = Athlete::query()->withoutGlobalScope(ClubScope::class)
             ->where('club_id', $club->id)
             ->where('status', '!=', 'inactive')
             ->orderBy('last_name')
