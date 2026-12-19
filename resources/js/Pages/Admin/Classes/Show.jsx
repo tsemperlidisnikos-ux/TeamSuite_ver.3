@@ -1,3 +1,4 @@
+import { recordActivityView } from '@/lib/recordActivityView';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { classGenderLabel } from '@/lib/genderLabels';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
@@ -229,7 +230,10 @@ export default function Show({
                     <button
                         key={t.id}
                         type="button"
-                        onClick={() => setTab(t.id)}
+                        onClick={() => {
+                            setTab(t.id);
+                            recordActivityView('καρτέλα τμήματος', t.label);
+                        }}
                         className={`border-b-2 px-3 py-2 text-sm ${
                             tab === t.id
                                 ? 'border-teal-600 text-teal-700'

@@ -7,10 +7,12 @@ use App\Models\Athlete;
 use App\Models\Club;
 use App\Models\ClubActivityLog;
 use App\Services\Audit\ClubActivityLogger;
+use App\Services\Audit\ClubActivityPageCatalog;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\MessageBag;
+use Illuminate\Support\Str;
 use Illuminate\Support\ViewErrorBag;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
@@ -65,16 +67,22 @@ class RecordClubActivityTrail
         }
 
         $routeName = (string) ($request->route()?->getName() ?? '');
-        if ($routeName === '' || str_starts_with($routeName, 'platform.activity.')) {
+        if ($routeName === '' || $this->skipped($routeName)) {
             return;
         }
 
-        if (str_starts_with($routeName, 'admin.activity.') && $routeName !== 'admin.activity.export') {
+        if ($request->isMethod('GET') && $response->isRedirection()) {
             return;
         }
 
-        if ($request->isMethod('GET') && isset(self::READS[$routeName]) && $response->getStatusCode() < 400) {
+        if ($request->isMethod('GET') && $response->getStatusCode() < 400) {
             $this->recordRead($request, $clubId, $routeName);
+
+            return;
+        }
+
+        if ($request->isMethod('GET') && $response->getStatusCode() >= 400) {
+            $this->recordFailure($request, $clubId, $routeName, $response);
 
             return;
         }
@@ -85,17 +93,40 @@ class RecordClubActivityTrail
 
         if ($this->failed($request, $response)) {
             $this->recordFailure($request, $clubId, $routeName, $response);
+
+            return;
         }
+
+        if ($request->attributes->get('club_activity_recorded') === true) {
+            return;
+        }
+
+        $this->recordAction($request, $clubId, $routeName);
+    }
+
+    private function skipped(string $routeName): bool
+    {
+        return in_array($routeName, [
+            'admin.activity.index',
+            'platform.activity.index',
+            'platform.activity.daily',
+            'club-backup.status',
+            'push.vapid',
+            'platform.backup.google-drive.status',
+            'activity.client',
+        ], true);
     }
 
     private function recordRead(Request $request, string $clubId, string $routeName): void
     {
-        $definition = self::READS[$routeName];
+        $catalog = app(ClubActivityPageCatalog::class);
+        $definition = self::READS[$routeName] ?? [
+            'action' => Str::limit($routeName, 64, ''),
+            'summary' => $catalog->isExport($routeName) ? 'Έκανε εξαγωγή' : 'Άνοιξε σελίδα',
+            'kind' => $catalog->isExport($routeName) ? 'export' : 'read',
+        ];
         $subjectId = $this->subjectId($request);
-        $tab = trim((string) $request->query('tab', ''));
-        if ($routeName === 'admin.athlete-documents.index') {
-            $tab = trim((string) $request->query('status', 'pending'));
-        }
+        $tab = $this->viewKey($request, $routeName);
         $recent = ClubActivityLog::query()
             ->where('club_id', $clubId)
             ->where('user_id', Auth::id())
@@ -109,7 +140,15 @@ class RecordClubActivityTrail
             return;
         }
 
-        $description = $this->readDescription($request, $routeName, $tab);
+        $description = isset(self::READS[$routeName])
+            ? $this->readDescription($request, $routeName, trim((string) $request->query('tab', $tab)))
+            : ($definition['kind'] === 'export'
+                ? 'Ολοκλήρωσε εξαγωγή από '.$catalog->pageLabel($routeName).'.'
+                : 'Άνοιξε '.$catalog->pageLabel($routeName).$this->filterSuffix($request).'.');
+
+        if ($routeName === 'admin.athlete-documents.index') {
+            $description = $this->readDescription($request, $routeName, $tab);
+        }
 
         app(ClubActivityLogger::class)->record(
             $clubId,
@@ -128,6 +167,60 @@ class RecordClubActivityTrail
                 'result' => $definition['kind'] === 'export' ? 'Η εξαγωγή ολοκληρώθηκε.' : 'Η προβολή καταγράφηκε.',
             ],
         );
+    }
+
+    private function recordAction(Request $request, string $clubId, string $routeName): void
+    {
+        $catalog = app(ClubActivityPageCatalog::class);
+        $label = $catalog->actionLabel($routeName);
+
+        app(ClubActivityLogger::class)->record(
+            $clubId,
+            Str::limit($routeName !== '' ? $routeName : 'request.action', 64, ''),
+            $label,
+            $label.'.',
+            null,
+            $this->subjectId($request),
+            [
+                'kind' => 'change',
+                'result' => 'Η ενέργεια ολοκληρώθηκε.',
+            ],
+        );
+    }
+
+    private function viewKey(Request $request, string $routeName): string
+    {
+        if ($routeName === 'admin.athlete-documents.index') {
+            return trim((string) $request->query('status', 'pending'));
+        }
+
+        if (isset(self::READS[$routeName])) {
+            return trim((string) $request->query('tab', ''));
+        }
+
+        return $this->filterSuffix($request);
+    }
+
+    private function filterSuffix(Request $request): string
+    {
+        $bits = [];
+        foreach ($request->query() as $key => $value) {
+            if (! is_string($key) || in_array($key, ['password', 'token', '_token', 'amka'], true)) {
+                continue;
+            }
+            if (! is_scalar($value) || (string) $value === '') {
+                continue;
+            }
+            $bits[] = $key.'='.Str::limit((string) $value, 40, '');
+        }
+
+        if ($bits === []) {
+            return '';
+        }
+
+        sort($bits);
+
+        return ' με '.implode(', ', $bits);
     }
 
     private function recordFailure(Request $request, string $clubId, string $routeName, Response $response): void

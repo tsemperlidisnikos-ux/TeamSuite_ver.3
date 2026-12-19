@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ActivityClientController;
 use App\Http\Controllers\Admin\AcademyClassController;
 use App\Http\Controllers\Admin\AnnouncementController;
 use App\Http\Controllers\Admin\AssociationController;
@@ -327,7 +328,7 @@ Route::middleware(['auth', 'verified', 'club', 'club.module', 'club.activity'])-
     Route::get('/classes/{id}', fn (string $id) => redirect('/admin/classes/'.$id));
 });
 
-Route::middleware(['auth', 'verified', 'platform'])->prefix('platform')->name('platform.')->group(function () {
+Route::middleware(['auth', 'verified', 'platform', 'club.activity'])->prefix('platform')->name('platform.')->group(function () {
     Route::get('/', PlatformDashboardController::class)->name('dashboard');
     Route::get('/backup/download', [PlatformBackupController::class, 'download'])->name('backup.download');
     Route::post('/backup/schedule', [PlatformBackupController::class, 'updateSchedule'])->name('backup.schedule');
@@ -368,6 +369,9 @@ Route::middleware(['auth', 'verified', 'platform'])->prefix('platform')->name('p
 });
 
 Route::middleware(['auth', 'club.activity'])->group(function () {
+    Route::post('/activity/client', [ActivityClientController::class, 'store'])
+        ->middleware('throttle:60,1')
+        ->name('activity.client');
     Route::get('/club-backup/status', ClubBackupStatusController::class)
         ->middleware('throttle:60,1')
         ->name('club-backup.status');

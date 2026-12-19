@@ -1,3 +1,4 @@
+import { recordActivityView } from '@/lib/recordActivityView';
 import ClubBackupNotice from '@/Components/ClubBackupNotice';
 import PortalPushOptIn from '@/Components/PortalPushOptIn';
 import {
@@ -131,7 +132,12 @@ export default function CoachHome({
 }) {
     const flash = usePage().props.flash;
     const pageErrors = usePage().props.errors || {};
-    const [tab, setTab] = useState('home');
+    const [tab, setTabState] = useState('home');
+    const setTab = (id) => {
+        setTabState(id);
+        const current = TABS.find((item) => item.id === id);
+        recordActivityView('πύλη προπονητή', current?.label || id);
+    };
     const [classId, setClassId] = useState(classes[0]?.id || '');
     const [date, setDate] = useState(attendance_date || today);
     const [notifyAbsence, setNotifyAbsence] = useState(false);

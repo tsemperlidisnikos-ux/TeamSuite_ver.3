@@ -1,3 +1,4 @@
+import { recordActivityView } from '@/lib/recordActivityView';
 import AdminLayout from '@/Layouts/AdminLayout';
 import {
     bookingAmount,
@@ -677,7 +678,10 @@ export default function Index({
                     <button
                         key={id}
                         type="button"
-                        onClick={() => setTab(id)}
+                        onClick={() => {
+                            setTab(id);
+                            recordActivityView('ενοικιάσεις', label);
+                        }}
                         className={`rounded px-3 py-1.5 text-sm ${
                             tab === id
                                 ? 'bg-ts-accent text-ts-accent-fg'

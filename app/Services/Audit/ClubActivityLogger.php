@@ -119,6 +119,10 @@ class ClubActivityLogger
                 'meta' => $meta === [] ? null : $meta,
                 'occurred_at' => now(),
             ]);
+
+            if (app()->bound('request')) {
+                request()->attributes->set('club_activity_recorded', true);
+            }
         } catch (Throwable $e) {
             report($e);
             Log::warning('Club activity log failed', [

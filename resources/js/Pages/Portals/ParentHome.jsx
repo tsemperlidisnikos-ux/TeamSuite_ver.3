@@ -1,3 +1,4 @@
+import { recordActivityView } from '@/lib/recordActivityView';
 import ClubBackupNotice from '@/Components/ClubBackupNotice';
 import PaymentReceiptModal, { draftFromTransaction } from '@/Components/PaymentReceiptModal';
 import PortalPushOptIn from '@/Components/PortalPushOptIn';
@@ -167,6 +168,8 @@ export default function ParentHome({
 
     function setTab(id) {
         setTabState(id);
+        const current = TABS.find((item) => item.id === id);
+        recordActivityView('πύλη γονέα', current?.label || id);
         const url = new URL(window.location.href);
         url.searchParams.set('tab', id);
         window.history.replaceState({}, '', `${url.pathname}${url.search}`);

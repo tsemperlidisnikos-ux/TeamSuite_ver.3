@@ -1,3 +1,4 @@
+import { recordActivityView } from '@/lib/recordActivityView';
 import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 import ClubBackupNotice from '@/Components/ClubBackupNotice';
@@ -204,7 +205,10 @@ export default function AthleteHome({
                     <button
                         key={t.id}
                         type="button"
-                        onClick={() => setTab(t.id)}
+                        onClick={() => {
+                            setTab(t.id);
+                            recordActivityView('πύλη αθλητή', t.label);
+                        }}
                         className={`flex-1 py-3 text-center text-xs ${
                             tab === t.id ? 'font-semibold text-ts-accent' : 'text-ts-fg-soft'
                         }`}

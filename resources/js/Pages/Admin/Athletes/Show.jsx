@@ -9,6 +9,7 @@ import {
     athletePayloadForHealthCard,
     openAthleteHealthCardPreview,
 } from '@/lib/healthCard/preview';
+import { recordActivityView } from '@/lib/recordActivityView';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
 
@@ -676,6 +677,8 @@ export default function Show({
                                     route('admin.athletes.tab-view', athlete.id),
                                     { tab: t.id },
                                 );
+                            } else {
+                                recordActivityView('καρτέλα αθλητή', t.label);
                             }
                         }}
                         className={`border-b-2 px-3 py-2 text-sm ${

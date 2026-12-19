@@ -1,4 +1,5 @@
 import Modal from '@/Components/Modal';
+import { recordActivityView } from '@/lib/recordActivityView';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
@@ -98,7 +99,10 @@ export default function Index({
                         <button
                             key={id}
                             type="button"
-                            onClick={() => setTab(id)}
+                            onClick={() => {
+                                setTab(id);
+                                recordActivityView('συμβεβλημένες επιχειρήσεις', label);
+                            }}
                             className={`px-3 py-2 text-sm ${
                                 tab === id ? 'border-b-2 border-ts-accent font-medium text-ts-accent' : 'text-ts-muted hover:text-ts-fg'
                             }`}
