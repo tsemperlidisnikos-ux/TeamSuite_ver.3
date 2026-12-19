@@ -91,7 +91,11 @@ class AthleteController extends Controller
             $query->where('status', $status);
         }
 
-        if ($sport !== '') {
+        if ($sport === 'none') {
+            $query->where(function ($w) {
+                $w->whereNull('sport')->orWhere('sport', '');
+            });
+        } elseif ($sport !== '') {
             $query->where('sport', 'like', '%'.$sport.'%');
         }
 

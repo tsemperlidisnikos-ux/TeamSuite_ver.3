@@ -533,13 +533,21 @@ export default function Index({
                             onChange={(e) => applyFilters({ sport: e.target.value })}
                         >
                             <option value="">Όλα τα αθλήματα</option>
-                            {[...new Set((rows.data || []).map((r) => r.sport).filter(Boolean))].map(
-                                (s) => (
-                                    <option key={s} value={s}>
-                                        {s}
-                                    </option>
+                            <option value="none">Χωρίς άθλημα</option>
+                            {[
+                                ...new Set(
+                                    [
+                                        ...(rows.data || []).map((r) => r.sport),
+                                        filters.sport && filters.sport !== 'none'
+                                            ? filters.sport
+                                            : null,
+                                    ].filter(Boolean),
                                 ),
-                            )}
+                            ].map((s) => (
+                                <option key={s} value={s}>
+                                    {s}
+                                </option>
+                            ))}
                         </select>
                     </label>
                     <label className="block text-sm">
