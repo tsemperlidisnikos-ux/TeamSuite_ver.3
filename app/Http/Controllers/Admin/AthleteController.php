@@ -52,7 +52,7 @@ class AthleteController extends Controller
     public function index(Request $request): Response
     {
         $q = trim((string) $request->query('q', ''));
-        $status = $request->query('status');
+        $status = $this->athleteListStatus($request);
         $sport = trim((string) $request->query('sport', ''));
         $classId = $request->query('class_id');
         $user = $request->user();
@@ -223,7 +223,7 @@ class AthleteController extends Controller
             'rows' => $rows,
             'filters' => [
                 'q' => $q,
-                'status' => $status ?: '',
+                'status' => $status,
                 'sport' => $sport,
                 'class_id' => $classId ?: '',
             ],
@@ -1080,7 +1080,7 @@ class AthleteController extends Controller
     {
         $this->assertCanImportExportAthletes($request);
 
-        $status = $request->query('status');
+        $status = $this->athleteListStatus($request);
         $query = $this->clubQuery(Athlete::class, $request)->orderBy('last_name')->orderBy('first_name');
         if (in_array($status, ['active', 'inactive', 'trial'], true)) {
             $query->where('status', $status);
@@ -1295,5 +1295,19 @@ class AthleteController extends Controller
             'old_value' => $old,
             'new_value' => $new,
         ]);
+    }
+
+    private function athleteListStatus(Request $request): string
+    {
+        if (! $request->query->has('status')) {
+            return 'active';
+        }
+
+        $status = (string) $request->query('status');
+        if ($status === '' || $status === 'all') {
+            return 'all';
+        }
+
+        return in_array($status, ['active', 'inactive', 'trial'], true) ? $status : 'active';
     }
 }

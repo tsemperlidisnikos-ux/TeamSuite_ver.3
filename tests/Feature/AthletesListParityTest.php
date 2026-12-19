@@ -38,6 +38,65 @@ class AthletesListParityTest extends TestCase
         return compact('club', 'user');
     }
 
+    public function test_athletes_index_shows_only_active_athletes_by_default(): void
+    {
+        ['club' => $club, 'user' => $user] = $this->seedClubUser();
+
+        $active = Athlete::query()->withoutGlobalScopes()->create([
+            'id' => (string) Str::uuid(),
+            'club_id' => $club->id,
+            'first_name' => 'Νίκος',
+            'last_name' => 'Ενεργός',
+            'status' => 'active',
+        ]);
+        Athlete::query()->withoutGlobalScopes()->create([
+            'id' => (string) Str::uuid(),
+            'club_id' => $club->id,
+            'first_name' => 'Μαρία',
+            'last_name' => 'Ανενεργή',
+            'status' => 'inactive',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('admin.athletes.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Athletes/Index')
+                ->has('rows.data', 1)
+                ->where('rows.data.0.id', $active->id)
+                ->where('filters.status', 'active')
+            );
+    }
+
+    public function test_athletes_index_shows_every_status_when_filter_is_all(): void
+    {
+        ['club' => $club, 'user' => $user] = $this->seedClubUser();
+
+        Athlete::query()->withoutGlobalScopes()->create([
+            'id' => (string) Str::uuid(),
+            'club_id' => $club->id,
+            'first_name' => 'Νίκος',
+            'last_name' => 'Ενεργός',
+            'status' => 'active',
+        ]);
+        Athlete::query()->withoutGlobalScopes()->create([
+            'id' => (string) Str::uuid(),
+            'club_id' => $club->id,
+            'first_name' => 'Μαρία',
+            'last_name' => 'Ανενεργή',
+            'status' => 'inactive',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('admin.athletes.index', ['status' => 'all']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Athletes/Index')
+                ->has('rows.data', 2)
+                ->where('filters.status', 'all')
+            );
+    }
+
     public function test_athletes_index_includes_pending_applications_and_health_notices(): void
     {
         ['club' => $club, 'user' => $user] = $this->seedClubUser();

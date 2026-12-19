@@ -595,7 +595,7 @@ export default function Index({
                             value={filters.status}
                             onChange={(e) => applyFilters({ status: e.target.value })}
                         >
-                            <option value="">Όλα</option>
+                            <option value="all">Όλα</option>
                             <option value="active">Ενεργός</option>
                             <option value="trial">Δοκιμαστικός</option>
                             <option value="inactive">Ανενεργός</option>
@@ -616,7 +616,7 @@ export default function Index({
                         <>
                             <a
                                 href={route('admin.athletes.export', {
-                                    status: filters.status || undefined,
+                                    status: filters.status && filters.status !== 'all' ? filters.status : 'all',
                                     sport: filters.sport || undefined,
                                     class_id: filters.class_id || undefined,
                                     q: filters.q || undefined,
