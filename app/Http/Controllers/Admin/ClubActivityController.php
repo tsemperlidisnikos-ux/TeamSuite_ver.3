@@ -124,7 +124,7 @@ class ClubActivityController extends Controller
         abort_unless(
             Roles::canViewClubActivity((bool) $request->user()?->is_platform_admin, $role),
             403,
-            'Μόνο διαχειριστής ή γραμματεία μπορούν να δουν το ημερολόγιο κινήσεων.',
+            'Μόνο ο διαχειριστής πλατφόρμας μπορεί να δει το ημερολόγιο κινήσεων.',
         );
 
         return $club;

@@ -98,6 +98,9 @@ class SettingsController extends Controller
         if ($tab === 'amka' && ! $canAccessAmka) {
             $tab = 'club';
         }
+        if ($tab === 'activity' && ! Roles::canViewClubActivity($isPlatformAdmin, $clubRole)) {
+            $tab = 'club';
+        }
 
         $settings = $club->settings()->firstOrCreate(
             ['club_id' => $club->id],

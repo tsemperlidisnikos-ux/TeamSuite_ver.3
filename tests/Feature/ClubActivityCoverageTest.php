@@ -53,6 +53,16 @@ class ClubActivityCoverageTest extends TestCase
         return compact('club', 'admin', 'athlete');
     }
 
+    private function platformAdmin(Club $club): User
+    {
+        return User::factory()->create([
+            'password' => Hash::make('password'),
+            'email_verified_at' => now(),
+            'is_platform_admin' => true,
+            'active_club_id' => $club->id,
+        ]);
+    }
+
     public function test_opening_athlete_list_records_a_read_without_amka(): void
     {
         ['club' => $club, 'admin' => $admin] = $this->seedClub();
@@ -88,7 +98,7 @@ class ClubActivityCoverageTest extends TestCase
             'occurred_at' => now(),
         ]);
 
-        $this->actingAs($admin)
+        $this->actingAs($this->platformAdmin($club))
             ->get(route('admin.activity.index', ['kind' => 'read']))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
@@ -98,9 +108,9 @@ class ClubActivityCoverageTest extends TestCase
 
     public function test_opening_activity_log_does_not_record_a_read(): void
     {
-        ['club' => $club, 'admin' => $admin] = $this->seedClub();
+        ['club' => $club] = $this->seedClub();
 
-        $this->actingAs($admin)
+        $this->actingAs($this->platformAdmin($club))
             ->get(route('admin.activity.index'))
             ->assertOk();
 
@@ -236,7 +246,7 @@ class ClubActivityCoverageTest extends TestCase
             ]);
         }
 
-        $this->actingAs($admin)
+        $this->actingAs($this->platformAdmin($club))
             ->get(route('admin.activity.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
@@ -246,7 +256,7 @@ class ClubActivityCoverageTest extends TestCase
                 ->where('groups.0.items.0.summary', 'Κίνηση 101')
             );
 
-        $this->actingAs($admin)
+        $this->actingAs($this->platformAdmin($club))
             ->get(route('admin.activity.index', ['page' => 2]))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
@@ -269,7 +279,7 @@ class ClubActivityCoverageTest extends TestCase
             'occurred_at' => now(),
         ]);
 
-        $this->actingAs($admin)
+        $this->actingAs($this->platformAdmin($club))
             ->get(route('admin.activity.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page

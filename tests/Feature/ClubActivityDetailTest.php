@@ -56,6 +56,16 @@ class ClubActivityDetailTest extends TestCase
         return compact('club', 'admin', 'athlete');
     }
 
+    private function platformAdmin(Club $club): User
+    {
+        return User::factory()->create([
+            'password' => Hash::make('password'),
+            'email_verified_at' => now(),
+            'is_platform_admin' => true,
+            'active_club_id' => $club->id,
+        ]);
+    }
+
     public function test_athlete_update_records_greek_before_and_after_without_amka_value(): void
     {
         ['club' => $club, 'admin' => $admin, 'athlete' => $athlete] = $this->seedClub();
@@ -314,7 +324,7 @@ class ClubActivityDetailTest extends TestCase
             'occurred_at' => now(),
         ]);
 
-        $this->actingAs($admin)
+        $this->actingAs($this->platformAdmin($club))
             ->get(route('admin.activity.index', ['kind' => 'change']))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
@@ -324,7 +334,7 @@ class ClubActivityDetailTest extends TestCase
 
     public function test_activity_page_includes_change_rows(): void
     {
-        ['admin' => $admin, 'athlete' => $athlete] = $this->seedClub();
+        ['club' => $club, 'admin' => $admin, 'athlete' => $athlete] = $this->seedClub();
 
         $this->actingAs($admin)
             ->patch(route('admin.athletes.update', $athlete->id), [
@@ -336,7 +346,7 @@ class ClubActivityDetailTest extends TestCase
             ])
             ->assertRedirect();
 
-        $this->actingAs($admin)
+        $this->actingAs($this->platformAdmin($club))
             ->get(route('admin.activity.index', ['kind' => 'change']))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page

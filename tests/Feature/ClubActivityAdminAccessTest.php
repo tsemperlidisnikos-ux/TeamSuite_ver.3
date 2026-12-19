@@ -64,7 +64,7 @@ class ClubActivityAdminAccessTest extends TestCase
         $coach->clubs()->attach($club->id, [
             'role' => Roles::COACH,
             'is_active' => true,
-            'permissions' => json_encode(['dashboard', 'athletes', 'announcements']),
+            'permissions' => json_encode(['dashboard', 'settings', 'athletes', 'announcements']),
         ]);
 
         ClubActivityLog::query()->create([
@@ -79,11 +79,17 @@ class ClubActivityAdminAccessTest extends TestCase
         return compact('club', 'admin', 'secretariat', 'coach');
     }
 
-    public function test_club_admin_can_view_activity_log(): void
+    public function test_platform_admin_can_view_club_activity_log_from_admin(): void
     {
-        ['admin' => $admin] = $this->seedClub();
+        ['club' => $club] = $this->seedClub();
+        $platformAdmin = User::factory()->create([
+            'password' => Hash::make('password'),
+            'email_verified_at' => now(),
+            'is_platform_admin' => true,
+            'active_club_id' => $club->id,
+        ]);
 
-        $this->actingAs($admin)
+        $this->actingAs($platformAdmin)
             ->get(route('admin.activity.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
@@ -93,23 +99,59 @@ class ClubActivityAdminAccessTest extends TestCase
             );
     }
 
-    public function test_secretariat_can_view_activity_log(): void
+    public function test_club_admin_cannot_view_activity_log(): void
+    {
+        ['admin' => $admin] = $this->seedClub();
+
+        $this->actingAs($admin)
+            ->get(route('admin.activity.index'))
+            ->assertForbidden();
+    }
+
+    public function test_secretariat_cannot_view_activity_log(): void
     {
         ['secretariat' => $secretariat] = $this->seedClub();
 
         $this->actingAs($secretariat)
             ->get(route('admin.activity.index'))
-            ->assertOk();
+            ->assertForbidden();
     }
 
     public function test_coach_cannot_view_activity_log(): void
     {
         ['coach' => $coach] = $this->seedClub();
 
-        // Without settings module, EnsureClubModule redirects away from the log.
         $this->actingAs($coach)
             ->get(route('admin.activity.index'))
-            ->assertRedirect();
+            ->assertForbidden();
+    }
+
+    public function test_club_admin_cannot_export_activity_log(): void
+    {
+        ['admin' => $admin] = $this->seedClub();
+
+        $this->actingAs($admin)
+            ->get(route('admin.activity.export'))
+            ->assertForbidden();
+    }
+
+    public function test_guest_is_redirected_from_activity_log(): void
+    {
+        $this->get(route('admin.activity.index'))
+            ->assertRedirect(route('login'));
+    }
+
+    public function test_club_admin_settings_activity_tab_falls_back_to_club(): void
+    {
+        ['admin' => $admin] = $this->seedClub();
+
+        $this->actingAs($admin)
+            ->get(route('admin.settings.index', ['tab' => 'activity']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Settings/Index')
+                ->where('tab', 'club')
+            );
     }
 
     public function test_creating_club_user_writes_activity_log(): void

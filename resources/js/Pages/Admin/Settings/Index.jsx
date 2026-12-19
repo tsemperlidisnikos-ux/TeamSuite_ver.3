@@ -68,14 +68,24 @@ export default function Index({
     clothingPackages,
     discountReasons,
 }) {
-    const flash = usePage().props.flash;
+    const { flash, auth } = usePage().props;
+    const isPlatformAdmin = !!auth?.user?.is_platform_admin;
     const [advancedOpen, setAdvancedOpen] = useState(
         MORE_TABS.some((t) => t.id === tab),
     );
     const primaryTabs = PRIMARY_TABS.filter((t) =>
         t.id === 'users' ? canManageUsers : true,
     );
-    const moreTabs = MORE_TABS.filter((t) => (t.id === 'amka' ? canAccessAmka : true));
+    const moreTabs = MORE_TABS.filter((t) => {
+        if (t.id === 'amka') {
+            return canAccessAmka;
+        }
+        if (t.id === 'activity') {
+            return isPlatformAdmin;
+        }
+
+        return true;
+    });
 
     const setTab = (id) => {
         if (id === 'backup') {
