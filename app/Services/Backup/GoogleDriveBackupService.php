@@ -3,6 +3,7 @@
 namespace App\Services\Backup;
 
 use App\Models\Club;
+use App\Models\ClubBackup;
 use App\Models\User;
 use App\Services\Platform\PlatformConfigService;
 use DateTimeInterface;
@@ -22,6 +23,7 @@ class GoogleDriveBackupService
 
     public function __construct(
         private readonly PlatformConfigService $config,
+        private readonly TeamSuiteClubExporter $exporter,
     ) {}
 
     public function oauthConfigured(): bool
@@ -222,12 +224,8 @@ class GoogleDriveBackupService
                 if (! $this->shouldUploadClub((string) $club->id, $ignoreEnabled)) {
                     return;
                 }
-                $path = $this->latestLocalBackupPath($club);
-                if ($path === null) {
-                    return;
-                }
-                $json = Storage::disk('local')->get($path);
-                if (! is_string($json) || $json === '') {
+                $json = $this->latestLocalBackupJson($club) ?? $this->exportAndStoreClubBackup($club);
+                if ($json === '') {
                     return;
                 }
                 $this->uploadClubJson($club, $json, now());
@@ -477,16 +475,49 @@ class GoogleDriveBackupService
         }
     }
 
-    private function latestLocalBackupPath(Club $club): ?string
+    private function latestLocalBackupJson(Club $club): ?string
     {
         $files = Storage::disk('local')->files('backups/'.$club->slug);
-        $json = array_values(array_filter($files, fn (string $path) => str_ends_with($path, '.json')));
-        if ($json === []) {
+        $jsonFiles = array_values(array_filter($files, fn (string $path) => str_ends_with($path, '.json')));
+        if ($jsonFiles === []) {
             return null;
         }
-        rsort($json);
+        rsort($jsonFiles);
 
-        return $json[0];
+        $json = Storage::disk('local')->get($jsonFiles[0]);
+
+        return is_string($json) && $json !== '' ? $json : null;
+    }
+
+    private function exportAndStoreClubBackup(Club $club): string
+    {
+        $payload = $this->exporter->export($club);
+        $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+        if (! is_string($json) || $json === '') {
+            return '';
+        }
+
+        $filename = 'backups/'.$club->slug.'/'.now()->format('Y-m-d_H-i').'.json';
+        Storage::disk('local')->put($filename, $json);
+
+        ClubBackup::query()->create([
+            'id' => (string) Str::uuid(),
+            'club_id' => $club->id,
+            'scope' => 'club',
+            'source' => 'drive',
+            'storage_path' => $filename,
+            'exported_at' => now(),
+            'source_club_id' => $club->id,
+            'status' => 'exported',
+            'dry_run_counts' => [
+                'students' => count($payload['appData']['students'] ?? []),
+                'classes' => count($payload['appData']['classes'] ?? []),
+                'announcements' => count($payload['appData']['announcements'] ?? []),
+                'transactions' => count($payload['appData']['transactions'] ?? []),
+            ],
+        ]);
+
+        return $json;
     }
 
     public function sanitizeFolderName(string $raw, string $fallback): string

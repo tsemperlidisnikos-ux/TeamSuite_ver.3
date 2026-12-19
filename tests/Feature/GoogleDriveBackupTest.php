@@ -252,6 +252,30 @@ class GoogleDriveBackupTest extends TestCase
         Http::assertSent(fn ($request) => str_contains($request->url(), 'googleapis.com/upload/drive/v3/files'));
     }
 
+    public function test_manual_upload_creates_club_backup_when_local_file_is_missing(): void
+    {
+        $this->configureOauth();
+        $this->fakeGoogleDrive();
+        $this->storeConnectedDrive();
+        Storage::fake('local');
+        $club = $this->makeClub('Alpha Club');
+        $admin = $this->makePlatformAdmin();
+
+        $this->actingAs($admin)
+            ->post(route('platform.backup.google-drive.upload'))
+            ->assertRedirect(route('platform.dashboard').'?tab=backup&item=gdrive')
+            ->assertSessionHas('success', 'Ανέβηκαν 1 αντίγραφα συλλόγων στο Google Drive.');
+
+        $this->assertNotEmpty(Storage::disk('local')->files('backups/'.$club->slug));
+        $this->assertSame([$club->id], app(PlatformConfigService::class)->get()['googleDriveBackup']['lastClubs']);
+        $this->assertDatabaseHas('club_backups', [
+            'club_id' => $club->id,
+            'source' => 'drive',
+            'status' => 'exported',
+        ]);
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'googleapis.com/upload/drive/v3/files'));
+    }
+
     private function configureOauth(): void
     {
         config([

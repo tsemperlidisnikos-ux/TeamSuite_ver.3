@@ -136,7 +136,7 @@ class PlatformBackupController extends Controller
         return $this->redirectToDrivePanel()->with('success', 'Το δοκιμαστικό αρχείο γράφτηκε στο Google Drive.');
     }
 
-    public function uploadGoogleDrive(Request $request, GoogleDriveBackupService $drive): RedirectResponse
+    public function uploadGoogleDrive(Request $request, GoogleDriveBackupService $drive, ClubBackupProgress $progress): RedirectResponse
     {
         abort_unless($request->user()?->is_platform_admin, 403);
 
@@ -144,9 +144,22 @@ class PlatformBackupController extends Controller
             return $this->redirectToDrivePanel()->with('error', 'Δεν υπάρχει συνδεδεμένο Google Drive.');
         }
 
-        $result = $drive->uploadLatestLocalBackups(ignoreEnabled: true);
+        $progress->startAll();
+        try {
+            $result = $drive->uploadLatestLocalBackups(ignoreEnabled: true);
+        } finally {
+            $progress->finishAll();
+        }
+
         if ($result['error']) {
             return $this->redirectToDrivePanel()->with('error', $result['error']);
+        }
+
+        if ($result['uploaded'] === []) {
+            return $this->redirectToDrivePanel()->with(
+                'error',
+                'Δεν ανέβηκε κανένα αντίγραφο συλλόγου στο Google Drive.',
+            );
         }
 
         return $this->redirectToDrivePanel()->with(
