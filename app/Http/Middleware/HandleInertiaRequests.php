@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\RegistrationApplication;
 use App\Models\WarehouseProduct;
+use App\Services\Backup\ClubBackupProgress;
 use App\Services\Platform\PlatformConfigService;
 use App\Support\Navigation;
 use App\Support\Roles;
@@ -102,6 +103,9 @@ class HandleInertiaRequests extends Middleware
                     ? $platformConfig['healthCardTemplatesBySport']
                     : [],
             ],
+            'clubBackupNotice' => app(ClubBackupProgress::class)->noticeFor(
+                $club?->id ?? $user?->active_club_id
+            ),
             'appVersion' => config('app.teamsuite_version', '3.0.0'),
             'flash' => [
                 'backup_dry_run' => fn () => $request->session()->get('backup_dry_run'),

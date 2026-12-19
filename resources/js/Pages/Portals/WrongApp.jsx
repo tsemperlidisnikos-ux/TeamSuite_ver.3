@@ -1,3 +1,4 @@
+import ClubBackupNotice from '@/Components/ClubBackupNotice';
 import { Head, Link } from '@inertiajs/react';
 
 export default function WrongApp({ audience, roleLabel }) {
@@ -9,6 +10,9 @@ export default function WrongApp({ audience, roleLabel }) {
     return (
         <div className="flex min-h-screen flex-col items-center bg-gradient-to-b from-sky-50 to-white px-4 pt-24 text-center">
             <Head title={title} />
+            <div className="mb-6 w-full max-w-lg text-left">
+                <ClubBackupNotice />
+            </div>
             <h1 className="max-w-lg text-2xl font-bold text-slate-900">{title}</h1>
             <p className="mt-3 max-w-md text-sm text-slate-600">
                 Συνδεθήκατε ως {roleLabel || 'χρήστης'}. Για τη γραμματεία χρησιμοποιήστε την κανονική

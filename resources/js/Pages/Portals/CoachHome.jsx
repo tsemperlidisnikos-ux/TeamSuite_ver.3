@@ -1,3 +1,4 @@
+import ClubBackupNotice from '@/Components/ClubBackupNotice';
 import PortalPushOptIn from '@/Components/PortalPushOptIn';
 import {
     ProgressReportCard,
@@ -477,6 +478,7 @@ export default function CoachHome({
     return (
         <div className="min-h-screen bg-ts-bg pb-24 text-ts-fg">
             <Head title="Πύλη προπονητή" />
+            <ClubBackupNotice />
 
             <header className="border-b border-ts-border bg-ts-surface px-4 py-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">

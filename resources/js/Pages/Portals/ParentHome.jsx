@@ -1,3 +1,4 @@
+import ClubBackupNotice from '@/Components/ClubBackupNotice';
 import PaymentReceiptModal, { draftFromTransaction } from '@/Components/PaymentReceiptModal';
 import PortalPushOptIn from '@/Components/PortalPushOptIn';
 import { ProgressReportCard } from '@/Components/ProgressSkills';
@@ -222,6 +223,7 @@ export default function ParentHome({
     return (
         <div className="min-h-screen bg-ts-bg pb-24 text-ts-fg">
             <Head title="Περιοχή γονέα" />
+            <ClubBackupNotice />
             <PortalHeader title="Περιοχή γονέα" />
 
             <main className="space-y-4 px-4 py-5 pb-8 md:pb-5">

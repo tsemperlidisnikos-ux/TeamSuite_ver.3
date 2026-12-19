@@ -6,6 +6,7 @@ use App\Jobs\ClubBackupJob;
 use App\Models\Athlete;
 use App\Models\Club;
 use App\Models\User;
+use App\Services\Backup\ClubBackupProgress;
 use App\Services\Backup\GoogleDriveBackupService;
 use App\Services\Backup\TeamSuiteClubExporter;
 use App\Services\Backup\TeamSuitePlatformExporter;
@@ -198,6 +199,7 @@ class GoogleDriveBackupTest extends TestCase
         (new ClubBackupJob)->handle(
             app(TeamSuiteClubExporter::class),
             app(GoogleDriveBackupService::class),
+            app(ClubBackupProgress::class),
         );
 
         $this->assertNotEmpty(Storage::disk('local')->files('backups/'.$club->slug));
@@ -220,6 +222,7 @@ class GoogleDriveBackupTest extends TestCase
         (new ClubBackupJob)->handle(
             app(TeamSuiteClubExporter::class),
             app(GoogleDriveBackupService::class),
+            app(ClubBackupProgress::class),
         );
 
         $this->assertNotEmpty(Storage::disk('local')->files('backups/'.$club->slug));

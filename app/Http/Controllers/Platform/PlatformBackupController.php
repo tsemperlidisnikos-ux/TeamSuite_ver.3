@@ -8,6 +8,7 @@ use App\Models\Athlete;
 use App\Models\Club;
 use App\Models\ClubBackup;
 use App\Models\User;
+use App\Services\Backup\ClubBackupProgress;
 use App\Services\Backup\GoogleDriveBackupService;
 use App\Services\Backup\TeamSuitePlatformExporter;
 use App\Services\Platform\PlatformConfigService;
@@ -22,12 +23,17 @@ class PlatformBackupController extends Controller
     /**
      * Full platform JSON backup (all clubs + platformConfig). Platform admins only.
      */
-    public function download(Request $request, TeamSuitePlatformExporter $exporter): StreamedResponse
+    public function download(Request $request, TeamSuitePlatformExporter $exporter, ClubBackupProgress $progress): StreamedResponse
     {
         abort_unless($request->user()?->is_platform_admin, 403);
 
-        $exporter->prepareLongRunningExport();
-        $payload = $exporter->export();
+        $progress->startAll();
+        try {
+            $exporter->prepareLongRunningExport();
+            $payload = $exporter->export();
+        } finally {
+            $progress->finishAll();
+        }
         $filename = 'teamsuite-platform-'.now()->format('Y-m-d_H-i').'.json';
 
         return response()->streamDownload(function () use ($payload) {
@@ -149,10 +155,11 @@ class PlatformBackupController extends Controller
         );
     }
 
-    public function runScheduled(Request $request, PlatformConfigService $config): RedirectResponse
+    public function runScheduled(Request $request, PlatformConfigService $config, ClubBackupProgress $progress): RedirectResponse
     {
         abort_unless($request->user()?->is_platform_admin, 403);
 
+        $progress->startAll();
         ClubBackupJob::dispatch();
 
         $schedules = $config->get()['backupSchedules'] ?? $config->defaultBackupSchedules();

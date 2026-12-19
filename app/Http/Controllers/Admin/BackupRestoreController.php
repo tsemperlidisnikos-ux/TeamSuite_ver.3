@@ -16,6 +16,7 @@ use App\Models\Facility;
 use App\Models\Sport;
 use App\Models\SportMatch;
 use App\Models\Training;
+use App\Services\Backup\ClubBackupProgress;
 use App\Services\Backup\TeamSuiteBackupParser;
 use App\Services\Backup\TeamSuiteBackupRestoreService;
 use App\Services\Backup\TeamSuiteClubExporter;
@@ -59,13 +60,18 @@ class BackupRestoreController extends Controller
     /**
      * Full club JSON backup (legacy TeamSuite Club envelope — importable via restore).
      */
-    public function download(Request $request, TeamSuiteClubExporter $exporter): StreamedResponse
+    public function download(Request $request, TeamSuiteClubExporter $exporter, ClubBackupProgress $progress): StreamedResponse
     {
         $this->assertCanQuickClubBackup($request);
 
         $clubId = $this->clubId($request);
         $club = Club::query()->findOrFail($clubId);
-        $payload = $exporter->export($club);
+        $progress->startClub($clubId);
+        try {
+            $payload = $exporter->export($club);
+        } finally {
+            $progress->finishClub($clubId);
+        }
         $filename = 'teamsuite-'.$club->slug.'-'.now()->format('Y-m-d_H-i').'.json';
 
         return response()->streamDownload(function () use ($payload) {

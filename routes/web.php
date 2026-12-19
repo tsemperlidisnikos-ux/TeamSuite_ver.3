@@ -29,6 +29,7 @@ use App\Http\Controllers\Admin\StaffMemberController;
 use App\Http\Controllers\Admin\TrainingController;
 use App\Http\Controllers\Admin\TransactionController;
 use App\Http\Controllers\Admin\WarehouseController;
+use App\Http\Controllers\ClubBackupStatusController;
 use App\Http\Controllers\Platform\ClubActivityLogController;
 use App\Http\Controllers\Platform\ClubController as PlatformClubController;
 use App\Http\Controllers\Platform\DashboardController as PlatformDashboardController;
@@ -323,6 +324,9 @@ Route::middleware(['auth', 'verified', 'platform'])->prefix('platform')->name('p
 });
 
 Route::middleware('auth')->group(function () {
+    Route::get('/club-backup/status', ClubBackupStatusController::class)
+        ->middleware('throttle:60,1')
+        ->name('club-backup.status');
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
