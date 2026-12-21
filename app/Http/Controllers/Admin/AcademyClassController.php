@@ -216,8 +216,8 @@ class AcademyClassController extends Controller
                 'phone',
                 'monthly_fee',
                 'birth_date',
-                'registration_number',
                 'health_card',
+                'meta',
             ]);
 
         $available = $isFamily
@@ -230,27 +230,49 @@ class AcademyClassController extends Controller
                 ->get(['id', 'first_name', 'last_name', 'status']);
 
         $athleteIds = $athletes->pluck('id');
+        $scopedAthleteIds = $athleteIds->isEmpty() ? [''] : $athleteIds->all();
 
-        $present = Attendance::query()->withoutGlobalScopes()
+        $trainingIds = Training::query()->withoutGlobalScopes()
             ->where('club_id', $class->club_id)
-            ->whereIn('athlete_id', $athleteIds)
-            ->where('status', 'present')
-            ->count();
-        $totalAtt = Attendance::query()->withoutGlobalScopes()
-            ->where('club_id', $class->club_id)
-            ->whereIn('athlete_id', $athleteIds)
-            ->count();
+            ->where('academy_class_id', $class->id)
+            ->pluck('id');
 
-        $charges = (float) AthleteTransaction::query()->withoutGlobalScopes()
+        $attendanceRows = Attendance::query()->withoutGlobalScopes()
             ->where('club_id', $class->club_id)
-            ->whereIn('athlete_id', $athleteIds)
-            ->where('type', 'charge')
-            ->sum('amount');
-        $payments = (float) AthleteTransaction::query()->withoutGlobalScopes()
+            ->whereIn('athlete_id', $scopedAthleteIds)
+            ->where(function ($query) use ($class, $trainingIds) {
+                $query->where('meta->class_id', $class->id);
+                if ($trainingIds->isNotEmpty()) {
+                    $query->orWhereIn('training_id', $trainingIds);
+                }
+            })
+            ->get(['athlete_id', 'status']);
+
+        $attendanceByAthlete = $attendanceRows
+            ->groupBy('athlete_id')
+            ->map(fn ($rows) => [
+                'present' => $rows->where('status', 'present')->count(),
+                'total' => $rows->count(),
+            ]);
+
+        $present = $attendanceRows->where('status', 'present')->count();
+        $totalAtt = $attendanceRows->count();
+
+        $moneyRows = AthleteTransaction::query()->withoutGlobalScopes()
             ->where('club_id', $class->club_id)
-            ->whereIn('athlete_id', $athleteIds)
-            ->where('type', 'payment')
-            ->sum('amount');
+            ->whereIn('athlete_id', $scopedAthleteIds)
+            ->whereIn('type', ['charge', 'payment'])
+            ->selectRaw('athlete_id, type, sum(amount) as total')
+            ->groupBy('athlete_id', 'type')
+            ->get();
+
+        $moneyByAthlete = [];
+        foreach ($moneyRows as $row) {
+            $moneyByAthlete[$row->athlete_id][$row->type] = (float) $row->total;
+        }
+
+        $charges = (float) $moneyRows->where('type', 'charge')->sum('total');
+        $payments = (float) $moneyRows->where('type', 'payment')->sum('total');
 
         $weekday = (int) now()->dayOfWeek; // 0=Sun
         $scheduleSlots = ScheduleSlot::query()->withoutGlobalScopes()
@@ -273,12 +295,16 @@ class AcademyClassController extends Controller
             ->where('academy_class_id', $class->id)
             ->whereDate('starts_at', now()->toDateString())
             ->orderBy('starts_at')
-            ->get(['id', 'title', 'starts_at', 'ends_at', 'notes', 'status'])
+            ->get(['id', 'title', 'starts_at', 'ends_at', 'notes', 'status', 'meta'])
             ->map(fn (Training $t) => [
                 'id' => $t->id,
                 'title' => $t->title ?: 'Προπόνηση',
                 'starts_at' => optional($t->starts_at)->format('H:i'),
                 'ends_at' => optional($t->ends_at)->format('H:i'),
+                'location' => Training::locationLabel(
+                    $t->title,
+                    is_array($t->meta) ? $t->meta : [],
+                ),
                 'notes' => $t->notes,
                 'status' => $t->status,
                 'type' => 'Προπόνηση',
@@ -303,11 +329,17 @@ class AcademyClassController extends Controller
                     ? trim($class->coach->last_name.' '.$class->coach->first_name)
                     : null,
             ],
-            'athletes' => $athletes->map(function (Athlete $a) {
+            'athletes' => $athletes->map(function (Athlete $a) use ($attendanceByAthlete, $moneyByAthlete) {
                 $birth = $a->birth_date;
                 $age = $birth
                     ? (int) floor((now()->getTimestamp() - $birth->getTimestamp()) / (365.25 * 24 * 60 * 60))
                     : null;
+                $meta = is_array($a->meta) ? $a->meta : [];
+                $registration = trim((string) ($meta['registration_number'] ?? $meta['registrationNumber'] ?? ''));
+                $attendance = $attendanceByAthlete->get($a->id, ['present' => 0, 'total' => 0]);
+                $athleteCharges = (float) ($moneyByAthlete[$a->id]['charge'] ?? 0);
+                $athletePayments = (float) ($moneyByAthlete[$a->id]['payment'] ?? 0);
+                $owed = round(max(0, $athleteCharges - $athletePayments), 2);
 
                 return [
                     'id' => $a->id,
@@ -317,11 +349,16 @@ class AcademyClassController extends Controller
                     'email' => $a->email,
                     'phone' => $a->phone,
                     'monthly_fee' => $a->monthly_fee,
-                    'registration_number' => $a->registration_number,
+                    'registration_number' => $registration !== '' ? $registration : null,
                     'birth_date' => optional($a->birth_date)->format('Y-m-d'),
                     'birth_year' => optional($a->birth_date)->format('Y'),
                     'age' => $age,
                     'health_card' => (bool) $a->health_card,
+                    'fees_current' => $owed <= 0,
+                    'attendance_present' => $attendance['present'],
+                    'attendance_total' => $attendance['total'],
+                    'uniform_size' => trim((string) ($meta['uniform_size'] ?? $meta['uniformSize'] ?? '')) ?: null,
+                    'jersey_number' => trim((string) ($meta['jersey_number'] ?? $meta['jerseyNumber'] ?? '')) ?: null,
                     'is_primary' => (bool) $a->pivot->is_primary,
                 ];
             }),

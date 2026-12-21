@@ -2,7 +2,7 @@ import { recordActivityView } from '@/lib/recordActivityView';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { classGenderLabel } from '@/lib/genderLabels';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 const TABS = [
     { id: 'overview', label: 'Επισκόπηση' },
@@ -45,6 +45,28 @@ export default function Show({
         coach_id: classItem.coach_id || '',
     });
     const attachForm = useForm({ athlete_id: '', is_primary: false });
+    const [rosterQuery, setRosterQuery] = useState('');
+    const [pageSize, setPageSize] = useState(25);
+
+    const visibleAthletes = useMemo(() => {
+        const needle = rosterQuery.trim().toLocaleLowerCase('el');
+        const filtered = !needle
+            ? athletes
+            : athletes.filter((athlete) =>
+                  [
+                      athlete.registration_number,
+                      athlete.last_name,
+                      athlete.first_name,
+                      athlete.phone,
+                  ]
+                      .filter(Boolean)
+                      .join(' ')
+                      .toLocaleLowerCase('el')
+                      .includes(needle),
+              );
+
+        return filtered.slice(0, pageSize);
+    }, [athletes, rosterQuery, pageSize]);
 
     const rosterPanel = (
         <section className="mb-6 rounded-lg border border-ts-border bg-ts-surface p-4">
@@ -80,14 +102,25 @@ export default function Show({
                 </button>
                 <label className="ms-auto text-sm text-ts-muted">
                     Δείξε{' '}
-                    <select className="rounded-md border border-ts-border px-2 py-1 text-sm">
-                        <option>25</option>
+                    <select
+                        className="rounded-md border border-ts-border px-2 py-1 text-sm"
+                        value={pageSize}
+                        onChange={(e) => setPageSize(Number(e.target.value))}
+                    >
+                        <option value={10}>10</option>
+                        <option value={25}>25</option>
+                        <option value={50}>50</option>
+                        <option value={100}>100</option>
                     </select>{' '}
                     εγγραφές
                 </label>
                 <label className="flex items-center gap-1 text-sm text-ts-muted">
                     Αναζήτηση:
-                    <input className="rounded-md border border-ts-border px-2 py-1 text-sm" />
+                    <input
+                        className="rounded-md border border-ts-border px-2 py-1 text-sm"
+                        value={rosterQuery}
+                        onChange={(e) => setRosterQuery(e.target.value)}
+                    />
                 </label>
             </div>
 
@@ -139,11 +172,23 @@ export default function Show({
                             <th className="px-2 py-1 text-left">Τηλέφωνο</th>
                             <th className="px-2 py-1 text-left">Κάρτα υγείας</th>
                             <th className="px-2 py-1 text-left">Δελτίο</th>
-                            <th className="px-2 py-1 text-left">Οικ. ενημ.</th>
+                            <th className="px-2 py-1 text-left">Οικ. ενημερότητα</th>
+                            <th className="px-2 py-1 text-left">Παρουσίες / Συνολικά</th>
+                            <th className="px-2 py-1 text-left">Μέγεθος ρούχων</th>
+                            <th className="px-2 py-1 text-left">Αρ. εμφάνισης</th>
+                            {canManage && <th className="px-2 py-1 text-left" />}
                         </tr>
                     </thead>
                     <tbody>
-                        {athletes.map((a) => (
+                        {visibleAthletes.map((a) => {
+                            const attendanceTotal = Number(a.attendance_total || 0);
+                            const attendancePresent = Number(a.attendance_present || 0);
+                            const attendancePct =
+                                attendanceTotal > 0
+                                    ? Math.round((attendancePresent / attendanceTotal) * 100)
+                                    : 0;
+
+                            return (
                             <tr key={a.id} className="border-t border-ts-border">
                                 <td className="px-2 py-2">
                                     <input type="checkbox" aria-label={`Επιλογή ${a.last_name}`} />
@@ -183,18 +228,49 @@ export default function Show({
                                 <td className="px-2 py-2 text-ts-muted">{a.age ?? '—'}</td>
                                 <td className="px-2 py-2 text-ts-muted">{a.birth_year || '—'}</td>
                                 <td className="px-2 py-2 text-ts-muted">{a.phone || '—'}</td>
-                                <td className="px-2 py-2 text-center">
+                                <td className={`px-2 py-2 text-center ${a.health_card ? 'text-emerald-600' : 'text-red-600'}`}>
                                     {a.health_card ? '✓' : '✗'}
                                 </td>
-                                <td className="px-2 py-2 text-center">
+                                <td className="px-2 py-2 text-center text-emerald-600">
                                     {a.registration_number ? '✓' : '—'}
                                 </td>
-                                <td className="px-2 py-2 text-center">✓</td>
+                                <td className={`px-2 py-2 text-center ${a.fees_current ? 'text-emerald-600' : 'text-red-600'}`}>
+                                    {a.fees_current ? '✓' : '✗'}
+                                </td>
+                                <td className="px-2 py-2 text-ts-muted">
+                                    {attendanceTotal > 0
+                                        ? `${attendancePresent} / ${attendanceTotal} · ${attendancePct}%`
+                                        : '—'}
+                                </td>
+                                <td className="px-2 py-2 text-ts-muted">{a.uniform_size || '—'}</td>
+                                <td className="px-2 py-2 text-ts-muted">{a.jersey_number || 'Χωρίς'}</td>
+                                {canManage && (
+                                    <td className="px-2 py-2 text-right">
+                                        <button
+                                            type="button"
+                                            className="text-sm text-red-600 hover:underline"
+                                            onClick={() => {
+                                                if (!window.confirm('Να αφαιρεθεί ο αθλητής από το τμήμα;')) {
+                                                    return;
+                                                }
+                                                router.delete(
+                                                    route('admin.classes.athletes.detach', [
+                                                        classItem.id,
+                                                        a.id,
+                                                    ]),
+                                                );
+                                            }}
+                                        >
+                                            Διαγραφή
+                                        </button>
+                                    </td>
+                                )}
                             </tr>
-                        ))}
-                        {!athletes.length && (
+                            );
+                        })}
+                        {!visibleAthletes.length && (
                             <tr>
-                                <td colSpan={11} className="px-2 py-6 text-center text-ts-muted">
+                                <td colSpan={canManage ? 16 : 15} className="px-2 py-6 text-center text-ts-muted">
                                     Δεν υπάρχουν αθλητές στο τμήμα.
                                 </td>
                             </tr>
@@ -401,6 +477,7 @@ export default function Show({
                                                 <th className="px-2 py-1 text-left">Εγκατάσταση</th>
                                                 <th className="px-2 py-1 text-left">Τίτλος</th>
                                                 <th className="px-2 py-1 text-left">Τύπος</th>
+                                                <th className="px-2 py-1 text-left">Σχόλια</th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -414,11 +491,14 @@ export default function Show({
                                                         {ev.ends_at ? ` – ${ev.ends_at}` : ''}
                                                     </td>
                                                     <td className="px-2 py-2 text-ts-muted">
-                                                        {ev.notes || '—'}
+                                                        {ev.location || '—'}
                                                     </td>
                                                     <td className="px-2 py-2">{ev.title}</td>
                                                     <td className="px-2 py-2 text-ts-muted">
                                                         {ev.type || 'Πρόγραμμα'}
+                                                    </td>
+                                                    <td className="px-2 py-2 text-ts-muted">
+                                                        {ev.notes || '—'}
                                                     </td>
                                                 </tr>
                                             ))}
