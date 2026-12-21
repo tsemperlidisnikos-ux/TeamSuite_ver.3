@@ -9,6 +9,7 @@ use App\Models\Sport;
 use App\Models\SportMatch;
 use App\Models\Training;
 use App\Support\CoachClassScope;
+use App\Support\FamilyRoleAccess;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,7 +35,7 @@ class ScheduleController extends ClubResourceController
         }
         $sunday = $monday->copy()->endOfWeek(Carbon::SUNDAY);
 
-        $allowedClassIds = CoachClassScope::classIdsForRequest($request);
+        $allowedClassIds = FamilyRoleAccess::scopedClassIds($request);
         $coachSport = CoachClassScope::sportForRequest($request);
         $classes = AcademyClass::query()->withoutGlobalScopes()
             ->where('club_id', $clubId)
@@ -135,11 +136,14 @@ class ScheduleController extends ClubResourceController
                 ];
             })->values(),
             'weekStart' => $monday->toDateString(),
+            'familyReadOnly' => FamilyRoleAccess::isFamily($request),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
+        FamilyRoleAccess::denyWrites($request);
+
         $payload = $this->validatedSlot($request);
         $this->clubResourceStore($request, ScheduleSlot::class, $payload);
 
@@ -148,6 +152,8 @@ class ScheduleController extends ClubResourceController
 
     public function update(Request $request, string $id): RedirectResponse
     {
+        FamilyRoleAccess::denyWrites($request);
+
         $payload = $this->validatedSlot($request);
         $this->clubResourceUpdate($request, ScheduleSlot::class, $id, $payload);
 
@@ -156,6 +162,8 @@ class ScheduleController extends ClubResourceController
 
     public function generateTrainings(Request $request): RedirectResponse
     {
+        FamilyRoleAccess::denyWrites($request);
+
         $data = $request->validate([
             'from' => ['nullable', 'date'],
             'days' => ['nullable', 'integer', 'min:1', 'max:14'],

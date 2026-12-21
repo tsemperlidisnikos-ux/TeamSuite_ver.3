@@ -262,7 +262,7 @@ export default function Index({
                         {!rows.length && (
                             <tr>
                                 <td colSpan={canManage ? 7 : 6} className="px-3 py-8 text-center text-ts-muted">
-                                    {canManage ? 'Δεν υπάρχουν αγώνες ακόμη.' : 'Δεν υπάρχουν αγώνες για το παιδί σου.'}
+                                    {canManage ? 'Δεν υπάρχουν αγώνες ακόμη.' : 'Δεν υπάρχουν αγώνες για προβολή.'}
                                 </td>
                             </tr>
                         )}

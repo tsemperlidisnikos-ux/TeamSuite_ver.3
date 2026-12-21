@@ -274,4 +274,56 @@ class Announcement extends Model
 
         return true;
     }
+
+    /**
+     * @param  list<string>  $classIds
+     */
+    public function isVisibleToAthlete(string $athleteId, ?string $athleteEmail, array $classIds): bool
+    {
+        if (! $this->isEffectivelyPublished()) {
+            return false;
+        }
+
+        $email = strtolower(trim((string) $athleteEmail));
+        if ($email !== '') {
+            $stats = $this->emailStats();
+            foreach ($stats['recipients'] ?? [] as $recipient) {
+                if (! is_array($recipient)) {
+                    continue;
+                }
+                $recipientEmail = strtolower(trim((string) ($recipient['email'] ?? '')));
+                if ($recipientEmail !== '' && $recipientEmail === $email) {
+                    return true;
+                }
+            }
+        }
+
+        $audience = $this->displayAudience();
+        $roles = array_values(array_map(
+            static fn (string $role): string => match (strtolower($role)) {
+                'parents' => 'parent',
+                'athletes' => 'athlete',
+                'coaches' => 'coach',
+                default => strtolower($role),
+            },
+            array_map('strval', $audience['roles'] ?? []),
+        ));
+        $athleteIds = array_values(array_map('strval', $audience['athlete_ids'] ?? []));
+        $audienceClassIds = array_values(array_map('strval', $audience['class_ids'] ?? []));
+
+        if ($athleteIds !== []) {
+            return in_array($athleteId, $athleteIds, true);
+        }
+
+        $roleOk = $roles === [] || in_array('athlete', $roles, true);
+        if (! $roleOk) {
+            return false;
+        }
+
+        if ($audienceClassIds !== []) {
+            return array_intersect($audienceClassIds, $classIds) !== [];
+        }
+
+        return true;
+    }
 }

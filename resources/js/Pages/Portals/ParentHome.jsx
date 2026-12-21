@@ -33,13 +33,13 @@ const TABS = [
     { id: 'documents', label: 'Έγγραφα', glyph: '📄' },
 ];
 
-function resolveInitialTab(tabProp) {
-    if (TABS.some((t) => t.id === tabProp)) {
+function resolveInitialTab(tabProp, tabs) {
+    if (tabs.some((t) => t.id === tabProp)) {
         return tabProp;
     }
     if (typeof window !== 'undefined') {
         const raw = new URLSearchParams(window.location.search).get('tab');
-        if (TABS.some((t) => t.id === raw)) {
+        if (tabs.some((t) => t.id === raw)) {
             return raw;
         }
     }
@@ -65,9 +65,26 @@ export default function ParentHome({
     clubLogoUrl = null,
     today = new Date().toISOString().slice(0, 10),
     tab: tabProp = 'overview',
+    permissions = [],
 }) {
     const flash = usePage().props.flash;
-    const [tab, setTabState] = useState(() => resolveInitialTab(tabProp));
+    const canFees = permissions.includes('fees');
+    const canSchedule =
+        permissions.includes('trainings') ||
+        permissions.includes('matches') ||
+        permissions.includes('schedule');
+    const canAttendance = permissions.includes('attendance');
+    const canAnnouncements = permissions.includes('announcements');
+    const visibleTabs = TABS.filter((item) => {
+        if (item.id === 'schedule') {
+            return canSchedule;
+        }
+        if (item.id === 'payments') {
+            return canFees;
+        }
+        return true;
+    });
+    const [tab, setTabState] = useState(() => resolveInitialTab(tabProp, visibleTabs));
     const [absenceAthleteId, setAbsenceAthleteId] = useState(athletes[0]?.id || '');
     const [documentAthleteId, setDocumentAthleteId] = useState(athletes[0]?.id || '');
     const [documentKind, setDocumentKind] = useState('health_card');
@@ -168,7 +185,7 @@ export default function ParentHome({
 
     function setTab(id) {
         setTabState(id);
-        const current = TABS.find((item) => item.id === id);
+        const current = visibleTabs.find((item) => item.id === id);
         recordActivityView('πύλη γονέα', current?.label || id);
         const url = new URL(window.location.href);
         url.searchParams.set('tab', id);
@@ -233,10 +250,19 @@ export default function ParentHome({
         <div className="min-h-screen bg-ts-bg pb-24 text-ts-fg">
             <Head title="Περιοχή γονέα" />
             <ClubBackupNotice />
-            <PortalHeader title="Περιοχή γονέα" />
+            <PortalHeader
+                title="Περιοχή γονέα"
+                subtitle={`Καλώς ήρθατε. ${[
+                    canSchedule ? 'Πρόγραμμα' : null,
+                    canFees ? 'πληρωμές' : null,
+                    'έγγραφα',
+                ]
+                    .filter(Boolean)
+                    .join(', ')} των αθλητών σας.`}
+            />
 
             <main className="space-y-4 px-4 py-5 pb-8 md:pb-5">
-                <PortalPillTabs tabs={TABS} active={tab} onChange={setTab} />
+                <PortalPillTabs tabs={visibleTabs} active={tab} onChange={setTab} />
                 <PortalPushOptIn kind="parent" />
 
                 {athletes.length === 0 ? (
@@ -256,29 +282,35 @@ export default function ParentHome({
                                 value={String(summary.athlete_count ?? athletes.length)}
                                 hint="Ενεργοί στον σύλλογο"
                             />
-                            <PortalStatCard
-                                label="Συνολικές οφειλές"
-                                value={formatCurrency(totalBalance)}
-                                hint={totalBalance > 0 ? 'Πληρωμή online διαθέσιμη' : 'Καθαρό υπόλοιπο'}
-                            />
-                            <PortalStatCard
-                                label="Επόμενη προπόνηση"
-                                value={nextTraining ? formatDate(nextTraining.starts_at) : '—'}
-                                hint={
-                                    nextTraining
-                                        ? formatTimeRange(nextTraining.starts_at, nextTraining.ends_at)
-                                        : 'Δεν υπάρχει προγραμματισμένη'
-                                }
-                            />
-                            <PortalStatCard
-                                label="Επόμενος αγώνας"
-                                value={nextMatch ? formatDate(nextMatch.starts_at) : '—'}
-                                hint={
-                                    nextMatch
-                                        ? `vs ${nextMatch.opponent || '—'}`
-                                        : 'Δεν υπάρχει προγραμματισμένος'
-                                }
-                            />
+                            {canFees ? (
+                                <PortalStatCard
+                                    label="Συνολικές οφειλές"
+                                    value={formatCurrency(totalBalance)}
+                                    hint={totalBalance > 0 ? 'Πληρωμή online διαθέσιμη' : 'Καθαρό υπόλοιπο'}
+                                />
+                            ) : null}
+                            {canSchedule ? (
+                                <PortalStatCard
+                                    label="Επόμενη προπόνηση"
+                                    value={nextTraining ? formatDate(nextTraining.starts_at) : '—'}
+                                    hint={
+                                        nextTraining
+                                            ? formatTimeRange(nextTraining.starts_at, nextTraining.ends_at)
+                                            : 'Δεν υπάρχει προγραμματισμένη'
+                                    }
+                                />
+                            ) : null}
+                            {canSchedule ? (
+                                <PortalStatCard
+                                    label="Επόμενος αγώνας"
+                                    value={nextMatch ? formatDate(nextMatch.starts_at) : '—'}
+                                    hint={
+                                        nextMatch
+                                            ? `vs ${nextMatch.opponent || '—'}`
+                                            : 'Δεν υπάρχει προγραμματισμένος'
+                                    }
+                                />
+                            ) : null}
                         </div>
 
                         <PortalPanel title="Αθλητές" icon="👥">
@@ -294,6 +326,7 @@ export default function ParentHome({
                             </ul>
                         </PortalPanel>
 
+                        {canAnnouncements ? (
                         <PortalPanel title="Τελευταίες ανακοινώσεις" icon="🔔">
                             {announcements.length === 0 ? (
                                 <p className="text-sm text-ts-muted">Δεν υπάρχουν ανακοινώσεις.</p>
@@ -322,10 +355,11 @@ export default function ParentHome({
                                 </ul>
                             )}
                         </PortalPanel>
+                        ) : null}
                     </>
                 ) : null}
 
-                {tab === 'schedule' && athletes.length > 0 ? (
+                {tab === 'schedule' && canSchedule && athletes.length > 0 ? (
                     <>
                         <PortalPanel
                             title="Επόμενες προπονήσεις"
@@ -388,6 +422,7 @@ export default function ParentHome({
                             )}
                         </PortalPanel>
 
+                        {canAttendance ? (
                         <PortalPanel title="Πρόσφατες παρουσίες" icon="👥">
                             <PortalTable
                                 columns={[
@@ -407,7 +442,9 @@ export default function ParentHome({
                                 empty="Δεν υπάρχουν καταχωρήσεις παρουσίας."
                             />
                         </PortalPanel>
+                        ) : null}
 
+                        {canAttendance ? (
                         <PortalPanel title="Αιτιολόγηση απουσίας" icon="👥">
                             <p className="mb-3 text-sm text-ts-muted">
                                 Δηλώστε ασθένεια ή άδεια. Η σημείωση εμφανίζεται στον προπονητή στο
@@ -475,6 +512,7 @@ export default function ParentHome({
                                 <p className="mt-2 text-xs text-rose-700">{flash.error}</p>
                             )}
                         </PortalPanel>
+                        ) : null}
                     </>
                 ) : null}
 
@@ -507,7 +545,7 @@ export default function ParentHome({
                     </PortalPanel>
                 ) : null}
 
-                {tab === 'payments' && athletes.length > 0 ? (
+                {tab === 'payments' && canFees && athletes.length > 0 ? (
                     <>
                         <PortalPanel title="Υπόλοιπα συνδρομών" icon="💳">
                             <PortalTable
@@ -858,7 +896,7 @@ export default function ParentHome({
                 ) : null}
             </main>
 
-            <PortalBottomTabs tabs={TABS} active={tab} onChange={setTab} />
+            <PortalBottomTabs tabs={visibleTabs} active={tab} onChange={setTab} />
 
             <PaymentReceiptModal
                 open={Boolean(receiptRow)}

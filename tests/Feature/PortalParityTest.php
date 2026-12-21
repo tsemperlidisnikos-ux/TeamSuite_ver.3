@@ -88,7 +88,11 @@ class PortalParityTest extends TestCase
             'email_verified_at' => now(),
             'active_club_id' => $club->id,
         ]);
-        $parentUser->clubs()->attach($club->id, ['role' => 'parent', 'is_active' => true]);
+        $parentUser->clubs()->attach($club->id, [
+            'role' => 'parent',
+            'is_active' => true,
+            'permissions' => json_encode(['fees', 'trainings', 'matches', 'attendance', 'announcements', 'settings']),
+        ]);
 
         $class = AcademyClass::query()->withoutGlobalScopes()->create([
             'id' => (string) Str::uuid(),

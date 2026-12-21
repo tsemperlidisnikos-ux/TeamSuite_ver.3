@@ -7,6 +7,7 @@ use App\Models\RegistrationApplication;
 use App\Models\WarehouseProduct;
 use App\Services\Backup\ClubBackupProgress;
 use App\Services\Platform\PlatformConfigService;
+use App\Support\FamilyRoleAccess;
 use App\Support\Navigation;
 use App\Support\Roles;
 use Illuminate\Http\Request;
@@ -37,6 +38,10 @@ class HandleInertiaRequests extends Middleware
         $navRole = $user && ! $user->is_platform_admin
             ? $user->roleInClub($club)
             : null;
+        if (in_array($navRole, [Roles::PARENT, Roles::ATHLETE], true)) {
+            $enabledModules = FamilyRoleAccess::filterModulesForFamily($enabledModules);
+            $enabledModules = array_values(array_diff($enabledModules, ['dashboard']));
+        }
 
         return [
             ...parent::share($request),

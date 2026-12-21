@@ -281,7 +281,7 @@ export default function Index({
                                 <td colSpan={canManage ? 9 : 7} className="px-3 py-8 text-center text-ts-muted">
                                     {canManage
                                         ? 'Πάτα «+ Νέα προπόνηση» για να προσθέσεις την πρώτη.'
-                                        : 'Δεν υπάρχουν προπονήσεις για το παιδί σου.'}
+                                        : 'Δεν υπάρχουν προπονήσεις για προβολή.'}
                                 </td>
                             </tr>
                         )}

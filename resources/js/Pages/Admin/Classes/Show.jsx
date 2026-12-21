@@ -29,6 +29,7 @@ export default function Show({
     classStats = {},
     scheduleSlots = [],
     todayEvents = [],
+    canManage = true,
 }) {
     const flash = usePage().props.flash;
     const [tab, setTab] = useState('overview');
@@ -48,24 +49,28 @@ export default function Show({
     const rosterPanel = (
         <section className="mb-6 rounded-lg border border-ts-border bg-ts-surface p-4">
             <div className="mb-3 flex flex-wrap items-center gap-2">
+                {canManage && (
                 <button
                     type="button"
                     className="rounded-md border border-ts-border px-3 py-1.5 text-sm hover:bg-ts-hover"
                 >
                     Μαζική αλλαγή
                 </button>
+                )}
                 <button
                     type="button"
                     className="rounded-md border border-ts-border px-3 py-1.5 text-sm hover:bg-ts-hover"
                 >
                     Φίλτρα
                 </button>
+                {canManage && (
                 <a
                     href={route('admin.athletes.export')}
                     className="rounded-md border border-ts-border px-3 py-1.5 text-sm hover:bg-ts-hover"
                 >
                     Excel
                 </a>
+                )}
                 <button
                     type="button"
                     className="rounded-md border border-ts-border px-3 py-1.5 text-sm hover:bg-ts-hover"
@@ -86,6 +91,7 @@ export default function Show({
                 </label>
             </div>
 
+            {canManage && (
             <form
                 onSubmit={(e) => {
                     e.preventDefault();
@@ -115,6 +121,7 @@ export default function Show({
                     Προσθήκη
                 </button>
             </form>
+            )}
 
             <div className="overflow-x-auto">
                 <table className="min-w-full text-sm">
@@ -216,13 +223,15 @@ export default function Show({
                         </span>
                     </div>
                 </div>
-                <button
-                    type="button"
-                    className="rounded-md border border-ts-border px-3 py-1.5 text-sm text-ts-fg"
-                    onClick={() => setEditing((v) => !v)}
-                >
-                    {editing ? 'Ακύρωση' : 'Επεξεργασία'}
-                </button>
+                {canManage && (
+                    <button
+                        type="button"
+                        className="rounded-md border border-ts-border px-3 py-1.5 text-sm text-ts-fg"
+                        onClick={() => setEditing((v) => !v)}
+                    >
+                        {editing ? 'Ακύρωση' : 'Επεξεργασία'}
+                    </button>
+                )}
             </div>
 
             <div className="mb-4 flex flex-wrap gap-1 border-b border-ts-border">
@@ -245,7 +254,7 @@ export default function Show({
                 ))}
             </div>
 
-            {editing && (
+            {canManage && editing && (
                 <form
                     onSubmit={(e) => {
                         e.preventDefault();

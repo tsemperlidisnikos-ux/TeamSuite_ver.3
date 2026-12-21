@@ -5,7 +5,9 @@ export default function WrongApp({ audience, roleLabel }) {
     const title =
         audience === 'coach'
             ? 'Αυτή η εφαρμογή είναι για προπονητές'
-            : 'Αυτή η εφαρμογή είναι για γονείς';
+            : audience === 'athlete'
+              ? 'Αυτή η εφαρμογή είναι για αθλητές'
+              : 'Αυτή η εφαρμογή είναι για γονείς';
 
     return (
         <div className="flex min-h-screen flex-col items-center bg-gradient-to-b from-sky-50 to-white px-4 pt-24 text-center">

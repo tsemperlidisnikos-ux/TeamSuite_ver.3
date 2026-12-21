@@ -30,6 +30,7 @@ use App\Services\Fees\AthleteSeasonLedger;
 use App\Services\Gdpr\AmkaService;
 use App\Support\ClothingPackageIds;
 use App\Support\CoachClassScope;
+use App\Support\FamilyRoleAccess;
 use App\Support\GreekGivenName;
 use App\Support\PreferredNotifyEmail;
 use App\Support\ProgressRating;
@@ -65,9 +66,15 @@ class AthleteController extends Controller
         $canBulkEdit = Roles::canBulkEditAthletes($isPlatformAdmin);
         $canManageJoinForms = Roles::canManageRegistrationForms($isPlatformAdmin, $clubRole);
         $allowedClassIds = $this->coachClassIds($request);
+        $familyAthleteIds = FamilyRoleAccess::athleteIds($request);
+        $isFamily = $familyAthleteIds !== null;
 
         $query = $this->clubQuery(Athlete::class, $request)
             ->with(['classes:id,name']);
+
+        if ($isFamily) {
+            $query->whereIn('id', $familyAthleteIds ?: ['']);
+        }
 
         if ($isCoach && $allowedClassIds !== null) {
             if ($allowedClassIds === []) {
@@ -143,6 +150,7 @@ class AthleteController extends Controller
         $soon = $today->copy()->addDays(30);
 
         $healthNoticeRows = $this->clubQuery(Athlete::class, $request)
+            ->when($isFamily, fn ($builder) => $builder->whereIn('id', $familyAthleteIds ?: ['']))
             ->whereNotNull('health_card_expires')
             ->whereDate('health_card_expires', '<=', $soon)
             ->orderBy('health_card_expires')
@@ -161,63 +169,74 @@ class AthleteController extends Controller
             })
             ->values();
 
-        $pendingApplications = RegistrationApplication::query()
-            ->withoutGlobalScopes()
-            ->where('club_id', $clubId)
-            ->whereIn('status', ['pending', 'new', 'waiting'])
-            ->orderByDesc('created_at')
-            ->limit(50)
-            ->get([
-                'id',
-                'type',
-                'status',
-                'first_name',
-                'last_name',
-                'email',
-                'phone',
-                'form_snapshot',
-                'signature_path',
-                'created_at',
-            ])
-            ->map(function (RegistrationApplication $app) use ($isCoach, $allowedClassIds) {
-                $snapshot = is_array($app->form_snapshot) ? $app->form_snapshot : [];
-                $appClassId = $snapshot['class_id'] ?? $snapshot['classId'] ?? null;
-                if ($isCoach && $allowedClassIds !== null) {
-                    if (! is_string($appClassId) || ! in_array($appClassId, $allowedClassIds, true)) {
-                        return null;
+        $pendingApplications = $isFamily
+            ? collect()
+            : RegistrationApplication::query()
+                ->withoutGlobalScopes()
+                ->where('club_id', $clubId)
+                ->whereIn('status', ['pending', 'new', 'waiting'])
+                ->orderByDesc('created_at')
+                ->limit(50)
+                ->get([
+                    'id',
+                    'type',
+                    'status',
+                    'first_name',
+                    'last_name',
+                    'email',
+                    'phone',
+                    'form_snapshot',
+                    'signature_path',
+                    'created_at',
+                ])
+                ->map(function (RegistrationApplication $app) use ($isCoach, $allowedClassIds) {
+                    $snapshot = is_array($app->form_snapshot) ? $app->form_snapshot : [];
+                    $appClassId = $snapshot['class_id'] ?? $snapshot['classId'] ?? null;
+                    if ($isCoach && $allowedClassIds !== null) {
+                        if (! is_string($appClassId) || ! in_array($appClassId, $allowedClassIds, true)) {
+                            return null;
+                        }
                     }
-                }
 
-                return [
-                    'id' => $app->id,
-                    'type' => $app->type,
-                    'status' => $app->status,
-                    'first_name' => $app->first_name,
-                    'last_name' => $app->last_name,
-                    'email' => $app->email,
-                    'phone' => $app->phone,
-                    'amka' => $snapshot['amka'] ?? $snapshot['AMKA'] ?? null,
-                    'guardian_name' => $snapshot['guardian_name']
-                        ?? $snapshot['guardianName']
-                        ?? null,
-                    'guardian_phone' => $snapshot['guardian_phone']
-                        ?? $snapshot['guardianPhone']
-                        ?? $app->phone,
-                    'class_id' => $appClassId,
-                    'notes' => $snapshot['notes'] ?? $snapshot['comments'] ?? null,
-                    'join_form_url' => $this->registrationFormImageUrl($app),
-                    'created_at' => optional($app->created_at)->toIso8601String(),
-                ];
-            })
-            ->filter()
-            ->values();
+                    return [
+                        'id' => $app->id,
+                        'type' => $app->type,
+                        'status' => $app->status,
+                        'first_name' => $app->first_name,
+                        'last_name' => $app->last_name,
+                        'email' => $app->email,
+                        'phone' => $app->phone,
+                        'amka' => $snapshot['amka'] ?? $snapshot['AMKA'] ?? null,
+                        'guardian_name' => $snapshot['guardian_name']
+                            ?? $snapshot['guardianName']
+                            ?? null,
+                        'guardian_phone' => $snapshot['guardian_phone']
+                            ?? $snapshot['guardianPhone']
+                            ?? $app->phone,
+                        'class_id' => $appClassId,
+                        'notes' => $snapshot['notes'] ?? $snapshot['comments'] ?? null,
+                        'join_form_url' => $this->registrationFormImageUrl($app),
+                        'created_at' => optional($app->created_at)->toIso8601String(),
+                    ];
+                })
+                ->filter()
+                ->values();
 
         $classesQuery = $this->clubQuery(AcademyClass::class, $request)->orderBy('name');
         if ($isCoach && $allowedClassIds !== null) {
             $classesQuery->whereIn('id', $allowedClassIds ?: ['']);
         }
+        if ($isFamily) {
+            $familyClassIds = FamilyRoleAccess::scopedClassIds($request) ?? [];
+            $classesQuery->whereIn('id', $familyClassIds ?: ['']);
+        }
 
-        $licenseUsage = $this->licenseUsageForClub($club);
+        $statsQuery = $this->clubQuery(Athlete::class, $request);
+        if ($isFamily) {
+            $statsQuery->whereIn('id', $familyAthleteIds ?: ['']);
+        }
+
+        $licenseUsage = $isFamily ? null : $this->licenseUsageForClub($club);
 
         return Inertia::render('Admin/Athletes/Index', [
             'rows' => $rows,
@@ -229,14 +248,14 @@ class AthleteController extends Controller
             ],
             'classes' => $classesQuery->get(['id', 'name']),
             'stats' => [
-                'active' => $this->clubQuery(Athlete::class, $request)->where('status', 'active')->count(),
-                'trial' => $this->clubQuery(Athlete::class, $request)->where('status', 'trial')->count(),
-                'inactive' => $this->clubQuery(Athlete::class, $request)->where('status', 'inactive')->count(),
+                'active' => (clone $statsQuery)->where('status', 'active')->count(),
+                'trial' => (clone $statsQuery)->where('status', 'trial')->count(),
+                'inactive' => (clone $statsQuery)->where('status', 'inactive')->count(),
             ],
             'license_usage' => $licenseUsage,
-            'healthNoticeRows' => $isDoctor ? [] : $healthNoticeRows,
-            'pendingApplications' => $isDoctor ? [] : $pendingApplications,
-            'pendingDocuments' => Roles::canReviewAthleteDocuments($isPlatformAdmin, $clubRole)
+            'healthNoticeRows' => ($isDoctor || $isFamily) ? [] : $healthNoticeRows,
+            'pendingApplications' => ($isDoctor || $isFamily) ? [] : $pendingApplications,
+            'pendingDocuments' => ! $isFamily && Roles::canReviewAthleteDocuments($isPlatformAdmin, $clubRole)
                 ? AthleteDocument::query()->withoutGlobalScopes()
                     ->where('club_id', $this->clubId($request))
                     ->where('status', AthleteDocument::STATUS_PENDING)
@@ -249,7 +268,7 @@ class AthleteController extends Controller
                 'canBulkEdit' => $canBulkEdit,
                 'canImportExport' => ! $isDoctor && ($isPlatformAdmin || in_array($clubRole, [Roles::ADMIN, Roles::SECRETARIAT], true)),
                 'canManageJoinForms' => $canManageJoinForms,
-                'canCreate' => ! $isDoctor,
+                'canCreate' => ! $isDoctor && ! $isFamily,
             ],
         ]);
     }
@@ -563,6 +582,12 @@ class AthleteController extends Controller
             abort_unless(array_intersect($athleteClassIds, $allowedClassIds) !== [], 404);
         }
 
+        $familyAthleteIds = FamilyRoleAccess::athleteIds($request);
+        $isFamily = $familyAthleteIds !== null;
+        if ($isFamily) {
+            abort_unless(in_array((string) $athlete->id, $familyAthleteIds, true), 404);
+        }
+
         $canAmka = $this->canAccessAmka($request);
         $seasonStart = $seasonLedger->resolveSeasonStart(
             $request->query('season_start', $seasonLedger->currentSeasonStart()),
@@ -604,10 +629,42 @@ class AthleteController extends Controller
             ->withoutGlobalScope(ClubScope::class)
             ->where('club_id', $athlete->club_id)
             ->latest('published_at')
-            ->limit(20)
-            ->get(['id', 'title', 'body', 'published_at']);
+            ->limit(40)
+            ->get();
+        if ($isFamily) {
+            $user = $request->user();
+            $linkedIds = $familyAthleteIds;
+            $linkedClassIds = $athlete->classes->pluck('id')->map(fn ($classId) => (string) $classId)->all();
+            $announcements = $announcements
+                ->filter(function (Announcement $announcement) use ($user, $athlete, $linkedIds, $linkedClassIds) {
+                    if (FamilyRoleAccess::role($request) === Roles::ATHLETE) {
+                        return $announcement->isVisibleToAthlete((string) $athlete->id, $athlete->email, $linkedClassIds);
+                    }
+
+                    return $announcement->isVisibleToParent(
+                        (string) $user?->id,
+                        $user?->email,
+                        $linkedIds,
+                        $linkedClassIds,
+                    );
+                })
+                ->take(20)
+                ->values();
+        } else {
+            $announcements = $announcements->take(20)->values();
+        }
+        $announcements = $announcements->map(fn (Announcement $announcement) => [
+            'id' => $announcement->id,
+            'title' => $announcement->title,
+            'body' => $announcement->body,
+            'published_at' => optional($announcement->published_at)->toIso8601String(),
+        ])->values();
 
         $classes = $this->clubQuery(AcademyClass::class, $request)
+            ->when($isFamily, function ($builder) use ($request) {
+                $familyClassIds = FamilyRoleAccess::scopedClassIds($request) ?? [];
+                $builder->whereIn('id', $familyClassIds ?: ['']);
+            })
             ->orderBy('name')
             ->get(['id', 'name']);
 
@@ -637,6 +694,7 @@ class AthleteController extends Controller
             ->get(['id', 'name']);
 
         $neighbors = $this->clubQuery(Athlete::class, $request)
+            ->when($isFamily, fn ($builder) => $builder->whereIn('id', $familyAthleteIds ?: ['']))
             ->orderBy('last_name')->orderBy('first_name')
             ->pluck('id');
         $idx = $neighbors->search($athlete->id);
@@ -709,16 +767,21 @@ class AthleteController extends Controller
                 ->get()
                 ->map(fn (AthleteDocument $document) => $document->toPortalArray())
                 ->values(),
-            'canReviewDocuments' => Roles::canReviewAthleteDocuments(
+            'canReviewDocuments' => ! $isFamily && Roles::canReviewAthleteDocuments(
                 (bool) $request->user()?->is_platform_admin,
                 $request->user()?->roleInClub($request->attributes->get('currentClub') ?? $request->user()?->activeClub),
             ),
+            'canManage' => ! $isFamily,
         ]);
     }
 
     public function recordTabView(Request $request, string $id): RedirectResponse|\Illuminate\Http\Response
     {
         $athlete = $this->clubQuery(Athlete::class, $request)->findOrFail($id);
+        $familyAthleteIds = FamilyRoleAccess::athleteIds($request);
+        if ($familyAthleteIds !== null) {
+            abort_unless(in_array((string) $athlete->id, $familyAthleteIds, true), 404);
+        }
         $data = $request->validate([
             'tab' => ['required', 'in:identity,health'],
         ]);

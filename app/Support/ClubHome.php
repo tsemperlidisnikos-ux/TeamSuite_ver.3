@@ -42,6 +42,10 @@ final class ClubHome
             return 'portal.athlete';
         }
 
+        if ($role === Roles::PARENT) {
+            return 'portal.parent';
+        }
+
         if (in_array('dashboard', $modules, true)) {
             return 'dashboard';
         }
@@ -76,6 +80,10 @@ final class ClubHome
 
         $club = $user->activeClub;
         if (! $club) {
+            return false;
+        }
+
+        if (in_array($user->roleInClub($club), [Roles::PARENT, Roles::ATHLETE], true)) {
             return false;
         }
 

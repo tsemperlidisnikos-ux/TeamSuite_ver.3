@@ -7,7 +7,10 @@ use App\Http\Controllers\Controller;
 use App\Models\AcademyClass;
 use App\Models\Athlete;
 use App\Models\Attendance;
+use App\Models\ParentAthleteLink;
+use App\Support\AthleteSelfScope;
 use App\Support\CoachClassScope;
+use App\Support\FamilyRoleAccess;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,7 +27,21 @@ class AttendanceController extends Controller
         $date = $request->query('date', now()->toDateString());
         $classId = (string) $request->query('class_id', '');
         $sport = trim((string) $request->query('sport', ''));
-        $allowedClassIds = CoachClassScope::classIdsForRequest($request);
+        $allowedClassIds = FamilyRoleAccess::scopedClassIds($request);
+        $club = $request->attributes->get('currentClub') ?? $request->user()?->activeClub;
+        $athleteSelf = AthleteSelfScope::athleteFor($request->user(), $club);
+        $familyAthleteIds = null;
+        if ($athleteSelf !== null) {
+            $familyAthleteIds = [(string) $athleteSelf->id];
+        } elseif ($request->user() && $club && $request->user()->roleInClub($club) === 'parent') {
+            $familyAthleteIds = ParentAthleteLink::query()
+                ->withoutGlobalScopes()
+                ->where('club_id', $club->id)
+                ->where('parent_user_id', $request->user()->id)
+                ->pluck('athlete_id')
+                ->map(fn ($id) => (string) $id)
+                ->all();
+        }
 
         $classes = $this->clubQuery(AcademyClass::class, $request)
             ->when($allowedClassIds !== null, function ($q) use ($allowedClassIds) {
@@ -55,6 +72,7 @@ class AttendanceController extends Controller
                 ->where('club_id', $this->clubId($request))
                 ->where('status', '!=', 'inactive')
                 ->whereHas('classes', fn ($q) => $q->where('academy_classes.id', $classId))
+                ->when($familyAthleteIds !== null, fn ($q) => $q->whereIn('id', $familyAthleteIds ?: ['']))
                 ->orderBy('last_name')
                 ->orderBy('first_name')
                 ->get(['id', 'first_name', 'last_name', 'status']);
@@ -150,11 +168,14 @@ class AttendanceController extends Controller
             'historyDates' => $historyDates,
             'dateLabel' => $dateLabel,
             'classSport' => $selectedClass?->sport,
+            'familyReadOnly' => FamilyRoleAccess::isFamily($request),
         ]);
     }
 
     public function upsert(Request $request): RedirectResponse
     {
+        FamilyRoleAccess::denyWrites($request);
+
         $data = $request->validate([
             'class_id' => 'required|uuid',
             'date' => 'required|date',
@@ -212,6 +233,8 @@ class AttendanceController extends Controller
 
     public function markAll(Request $request): RedirectResponse
     {
+        FamilyRoleAccess::denyWrites($request);
+
         $data = $request->validate([
             'class_id' => 'required|uuid',
             'date' => 'required|date',

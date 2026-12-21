@@ -108,30 +108,18 @@ class LogoBackupAccessTest extends TestCase
         $preview = $this->actingAs($user)->post(route('admin.settings.backup.preview'), [
             'backup_file' => $file,
         ]);
-        $this->assertSame(
-            403,
-            $preview->status(),
-            'Parent preview expected 403, got '.$preview->status(),
-        );
+        $preview->assertRedirect(route('portal.parent'));
 
         $restore = $this->actingAs($user)->post(route('admin.settings.backup.restore'), [
             'backup_id' => (string) Str::uuid(),
             'mode' => 'merge',
         ]);
-        $this->assertSame(
-            403,
-            $restore->status(),
-            'Parent restore expected 403, got '.$restore->status(),
-        );
+        $restore->assertRedirect(route('portal.parent'));
 
         $confirm = $this->actingAs($user)->post(route('admin.settings.backup.confirm'), [
             'backup_id' => (string) Str::uuid(),
             'mode' => 'merge',
         ]);
-        $this->assertSame(
-            403,
-            $confirm->status(),
-            'Parent confirm expected 403, got '.$confirm->status(),
-        );
+        $confirm->assertRedirect(route('portal.parent'));
     }
 }

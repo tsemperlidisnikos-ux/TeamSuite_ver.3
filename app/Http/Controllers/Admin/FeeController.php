@@ -13,6 +13,8 @@ use App\Models\FeeChargeTemplate;
 use App\Models\ParentAthleteLink;
 use App\Models\Sport;
 use App\Services\Audit\ClubActivityLogger;
+use App\Support\AthleteSelfScope;
+use App\Support\FamilyRoleAccess;
 use App\Support\PreferredNotifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -35,16 +37,20 @@ class FeeController extends Controller
         $user = $request->user();
         $club = $request->attributes->get('currentClub') ?? $user?->activeClub;
         $userRole = (string) ($user?->roleInClub($club) ?? '');
-        $parentReadOnly = $userRole === 'parent';
-        $linkedAthleteIds = $parentReadOnly && $user
-            ? ParentAthleteLink::query()
+        $parentReadOnly = in_array($userRole, ['parent', 'athlete'], true);
+        $linkedAthleteIds = null;
+        if ($userRole === 'parent' && $user) {
+            $linkedAthleteIds = ParentAthleteLink::query()
                 ->withoutGlobalScopes()
                 ->where('club_id', $clubId)
                 ->where('parent_user_id', $user->id)
                 ->pluck('athlete_id')
                 ->map(fn ($id) => (string) $id)
-                ->all()
-            : null;
+                ->all();
+        } elseif ($userRole === 'athlete' && $user) {
+            $self = AthleteSelfScope::athleteFor($user, $club);
+            $linkedAthleteIds = $self ? [(string) $self->id] : [];
+        }
 
         $athletes = $this->clubQuery(Athlete::class, $request)
             ->with(['classes:id,name,sport'])
@@ -660,8 +666,7 @@ class FeeController extends Controller
             abort(403);
         }
 
-        $role = (string) ($user->roleInClub($user->activeClub) ?? '');
-        abort_if($role === 'parent', 403, 'Οι γονείς μπορούν μόνο να βλέπουν συνδρομές των παιδιών τους.');
+        FamilyRoleAccess::denyWrites($request);
     }
 
     /**

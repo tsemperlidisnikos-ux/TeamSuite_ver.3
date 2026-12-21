@@ -10,6 +10,7 @@ use App\Models\RentalBooking;
 use App\Models\SportMatch;
 use App\Models\Training;
 use App\Support\CoachClassScope;
+use App\Support\FamilyRoleAccess;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -40,8 +41,9 @@ class CalendarController extends Controller
 
         $facilityNameById = $facilities->pluck('name', 'id');
 
-        $allowedClassIds = CoachClassScope::classIdsForRequest($request);
+        $allowedClassIds = FamilyRoleAccess::scopedClassIds($request);
         $coachSport = CoachClassScope::sportForRequest($request);
+        $isFamily = FamilyRoleAccess::isFamily($request);
 
         $trainings = $this->clubQuery(Training::class, $request)
             ->whereBetween('starts_at', [$start, $end])
@@ -127,7 +129,7 @@ class CalendarController extends Controller
             $events[$day][] = [
                 'id' => 'r-'.$r->id,
                 'kind' => 'rental',
-                'label' => $r->customer_name ? 'Ενοικίαση · '.$r->customer_name : 'Ενοικίαση',
+                'label' => (! $isFamily && $r->customer_name) ? 'Ενοικίαση · '.$r->customer_name : 'Ενοικίαση',
                 'when' => optional($r->starts_at)->format('H:i'),
                 'when_end' => optional($r->ends_at)->format('H:i'),
                 'status' => $r->status,
@@ -168,6 +170,7 @@ class CalendarController extends Controller
                 'matches' => $matches->count(),
                 'rentals' => $rentals->count(),
             ],
+            'canManage' => ! $isFamily,
         ]);
     }
 }

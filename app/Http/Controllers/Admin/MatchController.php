@@ -6,7 +6,9 @@ use App\Models\AcademyClass;
 use App\Models\Facility;
 use App\Models\Sport;
 use App\Models\SportMatch;
+use App\Support\AthleteSelfScope;
 use App\Support\CoachClassScope;
+use App\Support\FamilyRoleAccess;
 use App\Support\ParentChildScope;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -44,12 +46,13 @@ class MatchController extends ClubResourceController
             });
         }
 
-        $parentClassIds = ParentChildScope::classIdsForRequest($request);
-        if ($parentClassIds === null) {
+        $familyClassIds = ParentChildScope::classIdsForRequest($request)
+            ?? AthleteSelfScope::classIdsForRequest($request);
+        if ($familyClassIds === null) {
             return $builder;
         }
 
-        return $builder->whereIn('academy_class_id', ParentChildScope::queryIds($parentClassIds));
+        return $builder->whereIn('academy_class_id', ParentChildScope::queryIds($familyClassIds));
     }
 
     public function index(Request $request): Response
@@ -57,10 +60,9 @@ class MatchController extends ClubResourceController
         $this->repairLegacyMatches($request);
 
         $clubId = $this->clubId($request);
-        $allowedClassIds = CoachClassScope::classIdsForRequest($request)
-            ?? ParentChildScope::classIdsForRequest($request);
+        $allowedClassIds = FamilyRoleAccess::scopedClassIds($request);
         $coachSport = CoachClassScope::sportForRequest($request);
-        $canManage = ParentChildScope::classIdsForRequest($request) === null;
+        $canManage = ! FamilyRoleAccess::isFamily($request);
         $classes = AcademyClass::query()->withoutGlobalScopes()
             ->where('club_id', $clubId)
             ->when($allowedClassIds !== null, function ($query) use ($allowedClassIds) {
@@ -116,6 +118,7 @@ class MatchController extends ClubResourceController
     public function store(Request $request): RedirectResponse
     {
         ParentChildScope::denyWrites($request);
+        FamilyRoleAccess::denyWrites($request);
 
         $payload = $this->validatedMatch($request);
         $this->assertCoachMatch($request, $payload);
@@ -127,6 +130,7 @@ class MatchController extends ClubResourceController
     public function update(Request $request, string $id): RedirectResponse
     {
         ParentChildScope::denyWrites($request);
+        FamilyRoleAccess::denyWrites($request);
 
         $record = $this->clubQuery(SportMatch::class, $request)->findOrFail($id);
         $payload = $this->validatedMatch($request, is_array($record->meta) ? $record->meta : []);
@@ -139,6 +143,7 @@ class MatchController extends ClubResourceController
     public function destroy(Request $request, string $id): RedirectResponse
     {
         ParentChildScope::denyWrites($request);
+        FamilyRoleAccess::denyWrites($request);
 
         return parent::destroy($request, $id);
     }

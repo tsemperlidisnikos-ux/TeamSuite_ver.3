@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Models\Athlete;
 use App\Models\GalleryPhoto;
+use App\Support\FamilyRoleAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -19,10 +20,13 @@ class PhotoController extends ClubResourceController
     public function index(Request $request): Response
     {
         $response = parent::index($request);
-        $athletes = $this->clubQuery(Athlete::class, $request)
-            ->where('status', 'active')
-            ->orderBy('last_name')
-            ->get(['id', 'first_name', 'last_name', 'meta']);
+        $isFamily = FamilyRoleAccess::isFamily($request);
+        $athletes = $isFamily
+            ? collect()
+            : $this->clubQuery(Athlete::class, $request)
+                ->where('status', 'active')
+                ->orderBy('last_name')
+                ->get(['id', 'first_name', 'last_name', 'meta']);
 
         $consent = $athletes->filter(function (Athlete $athlete) {
             $meta = is_array($athlete->meta) ? $athlete->meta : [];
@@ -66,6 +70,7 @@ class PhotoController extends ClubResourceController
         return $response->with([
             'photos' => $photos,
             'consentAthletes' => $consent,
+            'canManage' => ! $isFamily,
         ]);
     }
 

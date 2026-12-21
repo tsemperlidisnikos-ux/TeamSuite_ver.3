@@ -8,6 +8,7 @@ use App\Models\AthleteTransaction;
 use App\Models\ClubSetting;
 use App\Models\ParentAthleteLink;
 use App\Services\Payments\OnlineCheckoutService;
+use App\Support\FamilyRoleAccess;
 use App\Support\Roles;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -31,6 +32,9 @@ class OnlineCheckoutController extends Controller
             ? Roles::PLATFORM_ADMIN
             : $user->roleInClub($club);
         abort_unless($role === Roles::PARENT || $user->is_platform_admin, 403);
+        if (! $user->is_platform_admin) {
+            FamilyRoleAccess::requireModule($request, 'fees');
+        }
 
         $data = $request->validate([
             'athlete_id' => ['required', 'uuid'],

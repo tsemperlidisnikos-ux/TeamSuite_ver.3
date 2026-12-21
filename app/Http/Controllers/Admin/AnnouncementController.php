@@ -19,6 +19,7 @@ use App\Models\Sport;
 use App\Models\StaffMember;
 use App\Models\User;
 use App\Services\Audit\ClubActivityLogger;
+use App\Support\AthleteSelfScope;
 use App\Support\PreferredNotifyEmail;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -43,7 +44,7 @@ class AnnouncementController extends Controller
         $clubName = trim((string) ($club?->name ?? ''));
         $user = $request->user();
         $userRole = (string) ($user?->roleInClub($club) ?? '');
-        $parentReadOnly = $userRole === 'parent';
+        $parentReadOnly = in_array($userRole, ['parent', 'athlete'], true);
 
         $parentLinkedAthleteIds = [];
         $parentLinkedClassIds = [];
@@ -123,12 +124,27 @@ class AnnouncementController extends Controller
                 ->orderByDesc('id')
                 ->limit(200)
                 ->get()
-                ->filter(fn (Announcement $a) => $a->isVisibleToParent(
-                    $parentUserId,
-                    $parentEmail,
-                    $parentLinkedAthleteIds,
-                    $parentLinkedClassIds,
-                ))
+                ->filter(function (Announcement $a) use ($userRole, $user, $club, $parentUserId, $parentEmail, $parentLinkedAthleteIds, $parentLinkedClassIds) {
+                    if ($userRole === 'athlete') {
+                        $athlete = AthleteSelfScope::athleteFor($user, $club);
+                        if (! $athlete) {
+                            return false;
+                        }
+
+                        return $a->isVisibleToAthlete(
+                            (string) $athlete->id,
+                            (string) ($user->email ?? ''),
+                            $athlete->classes()->pluck('academy_classes.id')->map(fn ($id) => (string) $id)->all(),
+                        );
+                    }
+
+                    return $a->isVisibleToParent(
+                        $parentUserId,
+                        $parentEmail,
+                        $parentLinkedAthleteIds,
+                        $parentLinkedClassIds,
+                    );
+                })
                 ->values();
 
             $items = new LengthAwarePaginator(
@@ -1003,6 +1019,6 @@ class AnnouncementController extends Controller
         }
 
         $role = (string) ($user->roleInClub($user->activeClub) ?? '');
-        abort_if($role === 'parent', 403, 'Οι γονείς μπορούν μόνο να βλέπουν ανακοινώσεις.');
+        abort_if(in_array($role, ['parent', 'athlete'], true), 403, 'Ο λογαριασμός σας μπορεί μόνο να βλέπει ανακοινώσεις.');
     }
 }

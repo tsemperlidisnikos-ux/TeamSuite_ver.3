@@ -220,6 +220,7 @@ export default function Show({
     joinUrl = null,
     documents = [],
     canReviewDocuments = false,
+    canManage = true,
 }) {
     const page = usePage();
     const flash = page.props.flash;
@@ -232,7 +233,7 @@ export default function Show({
     }, [pageUrl]);
     const initialTab = TABS.some((t) => t.id === query.get('tab')) ? query.get('tab') : 'personal';
     const [tab, setTab] = useState(initialTab);
-    const [editing, setEditing] = useState(query.get('edit') === '1');
+    const [editing, setEditing] = useState(canManage && query.get('edit') === '1');
     const [actionsOpen, setActionsOpen] = useState(false);
     const [healthCardPreviewBusy, setHealthCardPreviewBusy] = useState(false);
 
@@ -528,6 +529,7 @@ export default function Show({
                         </button>
                         {actionsOpen && (
                             <div className="absolute end-0 z-10 mt-1 w-56 rounded-md border border-ts-border bg-ts-surface py-1 shadow-lg">
+                                {canManage && (
                                 <button
                                     type="button"
                                     className="block w-full px-3 py-1.5 text-left text-sm text-ts-fg-soft hover:bg-ts-hover"
@@ -538,6 +540,7 @@ export default function Show({
                                 >
                                     Επεξεργασία
                                 </button>
+                                )}
                                 <button
                                     type="button"
                                     className="block w-full px-3 py-1.5 text-left text-sm text-ts-fg-soft hover:bg-ts-hover"
@@ -1638,6 +1641,7 @@ export default function Show({
                                 Ορατή σε γονείς / αθλητή
                             </label>
                         </div>
+                        {canManage && (
                         <button
                             type="button"
                             className="mt-3 rounded-md bg-ts-accent px-3 py-1.5 text-sm text-ts-accent-fg"
@@ -1658,6 +1662,7 @@ export default function Show({
                         >
                             Αποθήκευση αξιολόγησης
                         </button>
+                        )}
                     </Card>
                 )}
 
@@ -1750,6 +1755,7 @@ export default function Show({
                         >
                             Συναλλαγή
                         </Link>
+                        {canManage && (
                         <button
                             type="button"
                             onClick={() => setEditing(true)}
@@ -1757,6 +1763,7 @@ export default function Show({
                         >
                             Επεξεργασία προφίλ
                         </button>
+                        )}
                     </>
                 )}
             </footer>

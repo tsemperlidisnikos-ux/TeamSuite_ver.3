@@ -63,9 +63,11 @@ export default function Index({
     weekMatches = [],
     weekStart,
     routes,
+    familyReadOnly = false,
 }) {
     const flash = usePage().props.flash;
     const isCoach = usePage().props.auth?.user?.role === 'coach';
+    const canEdit = !isCoach && !familyReadOnly;
     const [sportFilter, setSportFilter] = useState(() => (isCoach ? sports[0] || '' : ''));
     const [classFilter, setClassFilter] = useState(() => (isCoach ? classes[0]?.id || '' : ''));
     const [week, setWeek] = useState(() => startOfWeekMonday(weekStart ? new Date(`${weekStart}T12:00:00`) : new Date()));
@@ -239,7 +241,7 @@ export default function Index({
                     >
                         Σήμερα
                     </button>
-                    {!isCoach && (
+                    {canEdit && (
                         <button
                             type="button"
                             className={btnSecondary}
@@ -248,9 +250,11 @@ export default function Index({
                             Προπονήσεις από πρόγραμμα
                         </button>
                     )}
+                    {canEdit ? (
                     <button type="button" className={btnPrimary} onClick={openCreate}>
                         Νέα Ώρα
                     </button>
+                    ) : null}
                 </div>
             </div>
 
@@ -320,7 +324,7 @@ export default function Index({
                                                     type="button"
                                                     className={`absolute left-0.5 right-0.5 overflow-hidden rounded border px-1 text-left text-[10px] ${color}`}
                                                     style={{ top, height }}
-                                                    onClick={() => (block.kind === 'slot' ? openEdit(block) : null)}
+                                                    onClick={() => (canEdit && block.kind === 'slot' ? openEdit(block) : null)}
                                                 >
                                                     <div className="font-semibold">{block.title || block.class_name}</div>
                                                     <div>

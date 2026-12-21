@@ -702,11 +702,13 @@ export default function Index({
                     κατάσταση. Κάντε πρώτα εξαγωγή για το σωστό πρότυπο στηλών.
                 </div>
             )}
+            {caps.canBulkEdit && (
             <p className="mb-3 text-sm text-slate-500">
                 Μαζική αλλαγή: επιλέξτε <strong className="font-semibold text-slate-700">Τμήμα</strong>{' '}
                 και πατήστε το κουμπί πάνω δεξιά (ή δίπλα στα φίλτρα). Αν δεν τσεκάρετε γραμμές,
                 ενημερώνονται όλοι όσοι φαίνονται στη λίστα.
             </p>
+            )}
 
             {showCreate && (
                 <form
@@ -952,7 +954,7 @@ export default function Index({
                                     className="px-3 py-2.5 text-right"
                                     onClick={(e) => e.stopPropagation()}
                                 >
-                                    {!caps.isDoctor ? (
+                                    {caps.canCreate ? (
                                         <div className="flex justify-end gap-1">
                                             <Link
                                                 href={`${route('admin.athletes.show', r.id)}?edit=1`}

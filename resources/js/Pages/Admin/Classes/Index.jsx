@@ -12,6 +12,7 @@ export default function Index({
     sports = [],
     missingAttendanceCount = 0,
     missingAttendanceHref = null,
+    canManage = true,
 }) {
     const flash = usePage().props.flash;
     const [showCreate, setShowCreate] = useState(false);
@@ -119,24 +120,28 @@ export default function Index({
                                 ))}
                             </select>
                         </label>
-                        <button
-                            type="button"
-                            onClick={() => setShowCreate((v) => !v)}
-                            className="rounded-md bg-teal-700 px-3 py-1.5 text-sm text-white hover:bg-teal-800"
-                        >
-                            + Δημιουργία
-                        </button>
-                        <button
-                            type="button"
-                            disabled={selected.length === 0}
-                            className="rounded-md border border-ts-border px-3 py-1.5 text-sm hover:bg-ts-hover disabled:opacity-50"
-                            onClick={() => {
-                                if (!selected.length) return;
-                                alert('Μαζική αλλαγή κατάστασης για ' + selected.length + ' τμήματα.');
-                            }}
-                        >
-                            Μαζική αλλαγή κατάστασης
-                        </button>
+                        {canManage && (
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowCreate((v) => !v)}
+                                    className="rounded-md bg-teal-700 px-3 py-1.5 text-sm text-white hover:bg-teal-800"
+                                >
+                                    + Δημιουργία
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={selected.length === 0}
+                                    className="rounded-md border border-ts-border px-3 py-1.5 text-sm hover:bg-ts-hover disabled:opacity-50"
+                                    onClick={() => {
+                                        if (!selected.length) return;
+                                        alert('Μαζική αλλαγή κατάστασης για ' + selected.length + ' τμήματα.');
+                                    }}
+                                >
+                                    Μαζική αλλαγή κατάστασης
+                                </button>
+                            </>
+                        )}
                     </div>
                 </div>
 
@@ -186,7 +191,7 @@ export default function Index({
                     </label>
                 </div>
 
-                {showCreate && (
+                {canManage && showCreate && (
                     <form
                         onSubmit={(e) => {
                             e.preventDefault();

@@ -92,7 +92,7 @@ class User extends Authenticatable
         if (is_array($raw) && $raw !== []) {
             $permissions = array_values(array_unique(array_filter($raw, 'is_string')));
 
-            return $this->applyParentModulePolicy($role, $permissions);
+            return $this->applyCoachAnnouncementPolicy($role, $permissions);
         }
 
         $defaults = app(PlatformConfigService::class)->get()['clubRolePermissions'][$role] ?? [];
@@ -102,7 +102,7 @@ class User extends Authenticatable
 
         $permissions = array_values(array_unique(array_filter($defaults, 'is_string')));
 
-        return $this->applyParentModulePolicy($role, $permissions);
+        return $this->applyCoachAnnouncementPolicy($role, $permissions);
     }
 
     /**
@@ -142,18 +142,15 @@ class User extends Authenticatable
     }
 
     /**
-     * Parents may view announcements (send is blocked in controllers/UI).
      * Coaches always keep announcements so they can send from admin or portal.
      *
      * @param  list<string>  $permissions
      * @return list<string>
      */
-    private function applyParentModulePolicy(string $role, array $permissions): array
+    private function applyCoachAnnouncementPolicy(string $role, array $permissions): array
     {
-        if ($role === 'parent' || $role === 'coach') {
-            if (! in_array('announcements', $permissions, true)) {
-                $permissions[] = 'announcements';
-            }
+        if ($role === 'coach' && ! in_array('announcements', $permissions, true)) {
+            $permissions[] = 'announcements';
         }
 
         return array_values(array_unique($permissions));

@@ -22,6 +22,7 @@ export default function Index({
     photos = [],
     consentAthletes = [],
     routes,
+    canManage = true,
 }) {
     const flash = usePage().props.flash;
     const [albumFilter, setAlbumFilter] = useState('');
@@ -78,9 +79,11 @@ export default function Index({
                     <h2 className="text-xl font-semibold text-ts-fg">{title}</h2>
                     {subtitle && <p className="text-sm text-ts-muted">{subtitle}</p>}
                 </div>
-                <button type="button" className={btnPrimary} onClick={() => setUploadOpen(true)}>
-                    ΑΝΕΒΑΣΜΑ ΦΩΤΟΓΡΑΦΙΩΝ
-                </button>
+                {canManage && (
+                    <button type="button" className={btnPrimary} onClick={() => setUploadOpen(true)}>
+                        ΑΝΕΒΑΣΜΑ ΦΩΤΟΓΡΑΦΙΩΝ
+                    </button>
+                )}
             </div>
 
             <div className="mb-4 flex flex-wrap gap-2">
@@ -120,6 +123,7 @@ export default function Index({
                                 <div className="font-medium text-ts-fg">{photo.title}</div>
                                 <div className="text-xs text-ts-muted">{albumLabel(photo)}</div>
                             </div>
+                            {canManage && (
                             <button
                                 type="button"
                                 className="absolute right-2 top-2 rounded bg-black/50 px-2 py-1 text-xs text-white"
@@ -127,7 +131,8 @@ export default function Index({
                             >
                                 ⋯
                             </button>
-                            {menuOpenId === photo.id && (
+                            )}
+                            {canManage && menuOpenId === photo.id && (
                                 <div className="absolute right-2 top-9 rounded border border-ts-border bg-ts-surface p-2 text-sm">
                                     <button
                                         type="button"
@@ -152,7 +157,7 @@ export default function Index({
                             <tr>
                                 <th className="px-3 py-2 text-left">Τίτλος</th>
                                 <th className="px-3 py-2 text-left">Συλλογή</th>
-                                <th className="px-3 py-2 text-right">Ενέργειες</th>
+                                {canManage && <th className="px-3 py-2 text-right">Ενέργειες</th>}
                             </tr>
                         </thead>
                         <tbody>
@@ -160,6 +165,7 @@ export default function Index({
                                 <tr key={photo.id} className="border-t border-ts-border">
                                     <td className="px-3 py-2">{photo.title}</td>
                                     <td className="px-3 py-2">{albumLabel(photo)}</td>
+                                    {canManage && (
                                     <td className="px-3 py-2 text-right">
                                         <button
                                             type="button"
@@ -173,6 +179,7 @@ export default function Index({
                                             Διαγραφή
                                         </button>
                                     </td>
+                                    )}
                                 </tr>
                             ))}
                         </tbody>

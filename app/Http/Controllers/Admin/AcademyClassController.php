@@ -17,6 +17,7 @@ use App\Models\Training;
 use App\Services\Trainings\MissingAttendanceTrainings;
 use App\Support\AdminClubResources;
 use App\Support\CoachClassScope;
+use App\Support\FamilyRoleAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -44,7 +45,8 @@ class AcademyClassController extends Controller
         $seasonId = trim((string) $request->query('season_id', ''));
         $tab = $request->query('tab', 'active') === 'inactive' ? 'inactive' : 'active';
 
-        $allowedClassIds = CoachClassScope::classIdsForRequest($request);
+        $allowedClassIds = FamilyRoleAccess::scopedClassIds($request);
+        $isFamily = FamilyRoleAccess::isFamily($request);
 
         $items = $this->clubQuery(AcademyClass::class, $request)
             ->when($allowedClassIds !== null, function ($builder) use ($allowedClassIds) {
@@ -99,7 +101,7 @@ class AcademyClassController extends Controller
                 'manual_inactive' => (bool) (($c->meta['manual_inactive'] ?? $c->meta['manualInactive'] ?? false)),
             ]);
 
-        $missing = $this->missingAttendance->forClub($this->clubId($request), $allowedClassIds);
+        $missing = $isFamily ? [] : $this->missingAttendance->forClub($this->clubId($request), $allowedClassIds);
         $firstMissing = $missing[0] ?? null;
 
         $seasons = $this->clubQuery(ClubSeason::class, $request)
@@ -166,6 +168,7 @@ class AcademyClassController extends Controller
                     'date' => $firstMissing['date'],
                 ])
                 : route('admin.trainings.index'),
+            'canManage' => ! $isFamily,
         ]);
     }
 
@@ -197,9 +200,13 @@ class AcademyClassController extends Controller
             ->with(['coach:id,first_name,last_name'])
             ->findOrFail($id);
 
+        $familyAthleteIds = FamilyRoleAccess::athleteIds($request);
+        $isFamily = $familyAthleteIds !== null;
+
         $athletes = $class->athletes()
             ->orderBy('last_name')
             ->orderBy('first_name')
+            ->when($isFamily, fn ($builder) => $builder->whereIn('athletes.id', $familyAthleteIds ?: ['']))
             ->get([
                 'athletes.id',
                 'first_name',
@@ -213,12 +220,14 @@ class AcademyClassController extends Controller
                 'health_card',
             ]);
 
-        $available = $this->clubQuery(Athlete::class, $request)
-            ->where('status', '!=', 'inactive')
-            ->whereDoesntHave('classes', fn ($q) => $q->where('academy_classes.id', $class->id))
-            ->orderBy('last_name')
-            ->limit(200)
-            ->get(['id', 'first_name', 'last_name', 'status']);
+        $available = $isFamily
+            ? collect()
+            : $this->clubQuery(Athlete::class, $request)
+                ->where('status', '!=', 'inactive')
+                ->whereDoesntHave('classes', fn ($q) => $q->where('academy_classes.id', $class->id))
+                ->orderBy('last_name')
+                ->limit(200)
+                ->get(['id', 'first_name', 'last_name', 'status']);
 
         $athleteIds = $athletes->pluck('id');
 
@@ -331,6 +340,7 @@ class AcademyClassController extends Controller
             'scheduleSlots' => $scheduleSlots,
             'todayEvents' => $todayTrainings,
             'todayWeekday' => $weekday,
+            'canManage' => ! $isFamily,
         ]);
     }
 
@@ -411,7 +421,7 @@ class AcademyClassController extends Controller
 
     private function assertCoachCanAccessClass(Request $request, string $classId): void
     {
-        $allowedClassIds = CoachClassScope::classIdsForRequest($request);
+        $allowedClassIds = FamilyRoleAccess::scopedClassIds($request);
         abort_unless(CoachClassScope::allowsClass($allowedClassIds, $classId), 404);
     }
 

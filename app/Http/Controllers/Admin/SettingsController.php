@@ -26,6 +26,7 @@ use App\Services\Gdpr\GdprSubjectExportService;
 use App\Services\Mail\ClubSmtpMailer;
 use App\Services\Platform\PlatformConfigService;
 use App\Support\ClubSetupWizard;
+use App\Support\FamilyRoleAccess;
 use App\Support\GdprDpiaChecklist;
 use App\Support\Navigation;
 use App\Support\Roles;
@@ -89,6 +90,46 @@ class SettingsController extends Controller
         $user = $request->user();
         $clubRole = $user?->roleInClub($club);
         $isPlatformAdmin = (bool) $user?->is_platform_admin;
+        if (FamilyRoleAccess::isFamily($request)) {
+            return Inertia::render('Admin/Settings/Index', [
+                'tab' => 'password',
+                'familyPasswordOnly' => true,
+                'setupBanner' => null,
+                'club' => [
+                    'id' => $club->id,
+                    'name' => $club->name,
+                    'slug' => $club->slug,
+                    'logo_url' => null,
+                    'is_active' => (bool) $club->is_active,
+                    'license' => null,
+                    'license_usage' => null,
+                    'profile' => [],
+                ],
+                'settings' => [],
+                'smtpSendLog' => [],
+                'sportsCatalog' => [],
+                'paymentUrls' => [],
+                'amkaAccessLogs' => [],
+                'gdprAthletes' => [],
+                'dpiaChecklistItems' => [],
+                'canAccessAmka' => false,
+                'canManageGdpr' => false,
+                'users' => [],
+                'canManageUsers' => false,
+                'roles' => [],
+                'permissionModules' => [],
+                'roleDefaultPermissions' => [],
+                'coaches' => [],
+                'sports' => [],
+                'facilities' => [],
+                'seasons' => [],
+                'associations' => [],
+                'sizeChart' => ['kids' => [], 'men' => [], 'women' => []],
+                'clothingPackages' => [],
+                'discountReasons' => [],
+                'receiptSeries' => [],
+            ]);
+        }
         $canManageUsers = Roles::canManageClubUsers($isPlatformAdmin, $clubRole);
         $canAccessAmka = Roles::canAccessAmka($isPlatformAdmin, $clubRole);
         $canManageGdpr = Roles::canManageGdpr($isPlatformAdmin, $clubRole);
@@ -813,7 +854,7 @@ class SettingsController extends Controller
         }
 
         $permissions = array_values($data['permissions'] ?? []);
-        if (in_array($data['role'], ['parent', 'coach'], true) && ! in_array('announcements', $permissions, true)) {
+        if ($data['role'] === 'coach' && ! in_array('announcements', $permissions, true)) {
             $permissions[] = 'announcements';
         }
 
@@ -870,7 +911,7 @@ class SettingsController extends Controller
         }
 
         $permissions = array_values($data['permissions'] ?? []);
-        if (in_array($data['role'], ['parent', 'coach'], true) && ! in_array('announcements', $permissions, true)) {
+        if ($data['role'] === 'coach' && ! in_array('announcements', $permissions, true)) {
             $permissions[] = 'announcements';
         }
 

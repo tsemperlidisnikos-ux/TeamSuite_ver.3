@@ -27,6 +27,7 @@ export default function Index({
     categories = [],
     routes,
     emptyMessage = 'Δεν υπάρχουν συνεργάτες ακόμη.',
+    familyReadOnly = false,
 }) {
     const flash = usePage().props.flash;
     const [tab, setTab] = useState('all');
@@ -84,9 +85,11 @@ export default function Index({
                     <h2 className="text-xl font-semibold text-ts-fg">{title}</h2>
                     <p className="text-sm text-ts-muted">{subtitle}</p>
                 </div>
+                {!familyReadOnly ? (
                 <button type="button" className={btnPrimary} onClick={openCreate}>
                     + Νέος συνεργάτης
                 </button>
+                ) : null}
             </div>
 
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -141,6 +144,7 @@ export default function Index({
                                             <h3 className="font-semibold text-ts-fg">{row.name}</h3>
                                         </div>
                                     </div>
+                                    {!familyReadOnly ? (
                                     <button
                                         type="button"
                                         className={row.favorite ? 'text-amber-500' : 'text-ts-muted'}
@@ -149,6 +153,7 @@ export default function Index({
                                     >
                                         ★
                                     </button>
+                                    ) : null}
                                 </div>
                                 <div className="rounded-md bg-sky-50 px-3 py-2 text-sm text-sky-900">
                                     <p>{offer?.title || 'Προσφορά για μέλη'}</p>
@@ -158,6 +163,8 @@ export default function Index({
                                     <button type="button" className="text-amber-700" onClick={() => setViewOffer(offer || { title: 'Καμία προσφορά' })}>
                                         Προβολή προσφοράς →
                                     </button>
+                                    {!familyReadOnly ? (
+                                    <>
                                     <button type="button" className="text-ts-accent" onClick={() => { setOfferFor(row); offerForm.reset(); }}>
                                         Προσφορά συνεργάτη
                                     </button>
@@ -173,6 +180,8 @@ export default function Index({
                                     >
                                         Διαγραφή
                                     </button>
+                                    </>
+                                    ) : null}
                                 </div>
                             </article>
                         );

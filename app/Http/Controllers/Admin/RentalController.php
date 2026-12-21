@@ -12,6 +12,7 @@ use App\Models\SportMatch;
 use App\Models\Training;
 use App\Services\Audit\ClubActivityLogger;
 use App\Support\ClubPublicMedia;
+use App\Support\FamilyRoleAccess;
 use App\Support\RentalFacilityIdMap;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
@@ -176,6 +177,17 @@ class RentalController extends ClubResourceController
             'rentalRules' => $rulesPayload['rules'],
         ];
 
+        $familyReadOnly = FamilyRoleAccess::isFamily($request);
+        if ($familyReadOnly) {
+            $paginator->setCollection(collect());
+            $uncollected = collect();
+            $upcomingBookings = collect();
+            $pastBookings = collect();
+            $occupancy['trainings'] = [];
+            $occupancy['matches'] = [];
+            $occupancy['rentalBookings'] = [];
+        }
+
         return Inertia::render($config['page'], [
             'title' => $config['title'],
             'subtitle' => $config['subtitle'] ?? null,
@@ -206,19 +218,22 @@ class RentalController extends ClubResourceController
             'publicRentEnabled' => (bool) ($rentalSettings?->public_enabled ?? false),
             'rentalNotes' => $rulesPayload['notes'],
             'heroImageUrl' => ClubPublicMedia::publicUrl($rulesPayload['heroImageUrl']),
-            'uncollectedCount' => $uncollected->count(),
+            'uncollectedCount' => $familyReadOnly ? 0 : $uncollected->count(),
             'uncollected' => $uncollected,
             'upcomingBookings' => $upcomingBookings,
             'pastBookings' => $pastBookings,
-            'canDeleteBookings' => (bool) $request->user()?->is_platform_admin,
-            'showRentEmbed' => (bool) $request->user()?->is_platform_admin,
+            'canDeleteBookings' => ! $familyReadOnly && (bool) $request->user()?->is_platform_admin,
+            'showRentEmbed' => ! $familyReadOnly && (bool) $request->user()?->is_platform_admin,
             'publicAppUrl' => rtrim((string) config('app.url'), '/'),
             'occupancy' => $occupancy,
+            'familyReadOnly' => $familyReadOnly,
         ]);
     }
 
     public function book(Request $request): RedirectResponse
     {
+        FamilyRoleAccess::denyWrites($request);
+
         $clubId = $this->clubId($request);
 
         $data = $request->validate([
@@ -336,6 +351,8 @@ class RentalController extends ClubResourceController
 
     public function collect(Request $request, string $id): RedirectResponse
     {
+        FamilyRoleAccess::denyWrites($request);
+
         $clubId = $this->clubId($request);
         $data = $request->validate([
             'payment_method' => ['required', Rule::in(['cash', 'card', 'transfer'])],
@@ -393,6 +410,8 @@ class RentalController extends ClubResourceController
 
     public function cancel(Request $request, string $id): RedirectResponse
     {
+        FamilyRoleAccess::denyWrites($request);
+
         $clubId = $this->clubId($request);
         $booking = RentalBooking::query()
             ->where('club_id', $clubId)
@@ -429,6 +448,8 @@ class RentalController extends ClubResourceController
 
     public function updateBooking(Request $request, string $id): RedirectResponse
     {
+        FamilyRoleAccess::denyWrites($request);
+
         $clubId = $this->clubId($request);
         $booking = RentalBooking::query()
             ->where('club_id', $clubId)
@@ -533,6 +554,8 @@ class RentalController extends ClubResourceController
 
     public function uploadMedia(Request $request): RedirectResponse
     {
+        FamilyRoleAccess::denyWrites($request);
+
         $clubId = $this->clubId($request);
 
         $data = $request->validate([
@@ -643,6 +666,8 @@ class RentalController extends ClubResourceController
 
     public function saveAvailability(Request $request): RedirectResponse
     {
+        FamilyRoleAccess::denyWrites($request);
+
         $clubId = $this->clubId($request);
 
         $data = $request->validate([

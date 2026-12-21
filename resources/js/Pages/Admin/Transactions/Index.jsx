@@ -86,6 +86,7 @@ export default function Index({
     filters,
     clubName = '',
     clubLogoUrl = null,
+    canManage = true,
 }) {
     const flash = usePage().props.flash;
     const [query, setQuery] = useState(filters?.q || '');
@@ -251,7 +252,7 @@ export default function Index({
                                 }
                             >
                                 <option value="">Όλα τα αθλήματα</option>
-                                <option value={MEMBERS_SPORT_FILTER}>Μέλη</option>
+                                {canManage && <option value={MEMBERS_SPORT_FILTER}>Μέλη</option>}
                                 {sports.map((s) => (
                                     <option key={s} value={s}>
                                         {s}
@@ -349,6 +350,7 @@ export default function Index({
                         </div>
                     </Panel>
 
+                    {canManage && (
                     <Panel title={editingTx ? 'Επεξεργασία κίνησης' : 'Νέα κίνηση'}>
                         <form
                             className="space-y-4"
@@ -663,6 +665,7 @@ export default function Index({
                             </div>
                         </form>
                     </Panel>
+                    )}
                 </div>
 
                 <div className="space-y-4">
@@ -834,6 +837,7 @@ export default function Index({
                                                 </td>
                                                 <td className="px-2 py-1.5 text-right">
                                                     <div className="flex flex-wrap justify-end gap-2">
+                                                        {canManage && (
                                                         <button
                                                             type="button"
                                                             className="text-ts-accent hover:text-ts-accent-hover"
@@ -853,6 +857,7 @@ export default function Index({
                                                         >
                                                             Επεξεργασία
                                                         </button>
+                                                        )}
                                                         {t.type === 'payment' && t.receipt_number ? (
                                                             <button
                                                                 type="button"
@@ -862,6 +867,7 @@ export default function Index({
                                                                 Απόδειξη
                                                             </button>
                                                         ) : null}
+                                                        {canManage && (
                                                         <button
                                                             type="button"
                                                             className="text-rose-400 hover:text-rose-700"
@@ -878,6 +884,7 @@ export default function Index({
                                                         >
                                                             Διαγραφή
                                                         </button>
+                                                        )}
                                                     </div>
                                                 </td>
                                             </tr>

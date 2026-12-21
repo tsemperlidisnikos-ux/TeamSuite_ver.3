@@ -141,6 +141,7 @@ export default function Index({
     prev,
     next,
     stats,
+    canManage = true,
 }) {
     const [view, setView] = useState('month');
     const [kindFilter, setKindFilter] = useState('');
@@ -386,12 +387,14 @@ export default function Index({
                             </button>
                         ))}
                     </div>
-                    <Link
-                        href={route('admin.trainings.index')}
-                        className="inline-flex items-center gap-1.5 rounded-md bg-teal-600 px-3 py-1.5 text-sm text-white hover:bg-teal-700"
-                    >
-                        <span aria-hidden>＋</span> Νέο Γεγονός
-                    </Link>
+                    {canManage && (
+                        <Link
+                            href={route('admin.trainings.index')}
+                            className="inline-flex items-center gap-1.5 rounded-md bg-teal-600 px-3 py-1.5 text-sm text-white hover:bg-teal-700"
+                        >
+                            <span aria-hidden>＋</span> Νέο Γεγονός
+                        </Link>
+                    )}
                 </div>
             </div>
 

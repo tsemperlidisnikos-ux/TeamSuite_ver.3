@@ -18,6 +18,7 @@ use App\Models\SportMatch;
 use App\Models\Training;
 use App\Services\Documents\AthleteDocumentService;
 use App\Services\Payments\OnlineCheckoutService;
+use App\Support\FamilyRoleAccess;
 use App\Support\ProgressRating;
 use App\Support\Roles;
 use Illuminate\Http\RedirectResponse;
@@ -52,7 +53,14 @@ class ParentPortalController extends Controller
 
         $clubId = $user->active_club_id;
         $today = now()->toDateString();
-        $tab = $this->resolveTab($request->query('tab'));
+        $permissions = $user->permissionsInClub($club);
+        $canFees = in_array('fees', $permissions, true);
+        $canSchedule = in_array('trainings', $permissions, true)
+            || in_array('matches', $permissions, true)
+            || in_array('schedule', $permissions, true);
+        $canAttendance = in_array('attendance', $permissions, true);
+        $canAnnouncements = in_array('announcements', $permissions, true);
+        $tab = $this->resolveTab($request->query('tab'), $canSchedule, $canFees);
 
         $links = ParentAthleteLink::query()
             ->withoutGlobalScopes()
@@ -83,12 +91,16 @@ class ParentPortalController extends Controller
                 ->pluck('name', 'id')
             : collect();
 
-        $trainings = $this->upcomingTrainings($clubId, $classIds, $athletes, $facilityNames);
-        $matches = $this->upcomingMatches($clubId, $classIds, $athletes);
-        $balances = $this->athleteBalances($athletes);
+        $trainings = $canSchedule
+            ? $this->upcomingTrainings($clubId, $classIds, $athletes, $facilityNames)
+            : collect();
+        $matches = $canSchedule
+            ? $this->upcomingMatches($clubId, $classIds, $athletes)
+            : collect();
+        $balances = $canFees ? $this->athleteBalances($athletes) : collect();
         $totalBalance = $balances->sum(fn (array $row) => max(0, (float) $row['balance']));
-        $paymentHistory = $this->paymentHistory($athleteIds);
-        $recentAttendance = $this->recentAttendance($athleteIds, $athletes);
+        $paymentHistory = $canFees ? $this->paymentHistory($athleteIds) : collect();
+        $recentAttendance = $canAttendance ? $this->recentAttendance($athleteIds, $athletes) : collect();
         $settings = $clubId
             ? ClubSetting::query()->where('club_id', $clubId)->first()
             : null;
@@ -102,7 +114,7 @@ class ParentPortalController extends Controller
             ->values()
             ->all();
 
-        $announcements = $clubId
+        $announcements = $canAnnouncements && $clubId
             ? Announcement::query()
                 ->withoutGlobalScope(ClubScope::class)
                 ->where('club_id', $clubId)
@@ -146,8 +158,9 @@ class ParentPortalController extends Controller
                 'next_match' => $matches->first(),
             ],
             'balances' => $balances->values(),
-            'readyProviders' => $readyProviders,
+            'readyProviders' => $canFees ? $readyProviders : [],
             'checkoutUrl' => route('portal.parent.checkout'),
+            'permissions' => $permissions,
             'trainings' => $trainings->values(),
             'matches' => $matches->values(),
             'recent_attendance' => $recentAttendance->values(),
@@ -201,6 +214,8 @@ class ParentPortalController extends Controller
         if ($role !== Roles::PARENT) {
             abort(403);
         }
+
+        FamilyRoleAccess::requireModule($request, 'attendance');
 
         $data = $request->validate([
             'athlete_id' => ['required', 'uuid'],
@@ -319,9 +334,15 @@ class ParentPortalController extends Controller
             ->all();
     }
 
-    private function resolveTab(mixed $raw): string
+    private function resolveTab(mixed $raw, bool $canSchedule, bool $canFees): string
     {
-        $allowed = ['overview', 'schedule', 'payments', 'documents'];
+        $allowed = ['overview', 'documents', 'progress'];
+        if ($canSchedule) {
+            $allowed[] = 'schedule';
+        }
+        if ($canFees) {
+            $allowed[] = 'payments';
+        }
 
         return is_string($raw) && in_array($raw, $allowed, true) ? $raw : 'overview';
     }
@@ -385,7 +406,7 @@ class ParentPortalController extends Controller
         Collection $athletes,
         Collection $facilityNames,
     ): Collection {
-        if (! $clubId || ($classIds->isEmpty() && $athletes->isEmpty())) {
+        if (! $clubId || $classIds->isEmpty()) {
             return collect();
         }
 

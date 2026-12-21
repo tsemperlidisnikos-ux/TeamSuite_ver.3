@@ -325,10 +325,12 @@ export default function Index({
     showRentEmbed = false,
     publicAppUrl = 'https://teamsuite.me',
     occupancy = {},
+    familyReadOnly = false,
 }) {
     const { currentClub, flash, errors } = usePage().props;
-    const initialTab =
-        filters?.tab === 'bookings' || filters?.tab === 'link' || filters?.tab === 'availability'
+    const initialTab = familyReadOnly
+        ? 'availability'
+        : filters?.tab === 'bookings' || filters?.tab === 'link' || filters?.tab === 'availability'
             ? filters.tab
             : uncollectedCount > 0
               ? 'bookings'
@@ -641,12 +643,14 @@ export default function Index({
     };
 
     const tabs = useMemo(
-        () => [
-            ['link', 'Δημόσιο link'],
-            ['availability', 'Διαθεσιμότητα'],
-            ['bookings', bookingsLabel],
-        ],
-        [bookingsLabel],
+        () => familyReadOnly
+            ? [['availability', 'Διαθεσιμότητα']]
+            : [
+                ['link', 'Δημόσιο link'],
+                ['availability', 'Διαθεσιμότητα'],
+                ['bookings', bookingsLabel],
+            ],
+        [bookingsLabel, familyReadOnly],
     );
 
     return (
@@ -858,7 +862,7 @@ export default function Index({
             )}
 
             {tab === 'availability' && (
-                <section className="space-y-4">
+                <fieldset disabled={familyReadOnly} className="space-y-4">
                     {draftFacilities.length === 0 ? (
                         <div className="rounded-lg border border-ts-border bg-ts-surface p-4 text-sm text-ts-muted">
                             Δεν υπάρχουν ενεργά γήπεδα. Πρόσθεσε εγκαταστάσεις από Ρυθμίσεις → Γήπεδο.
@@ -1095,6 +1099,7 @@ export default function Index({
                         </div>
                     )}
 
+                    {!familyReadOnly ? (
                     <div>
                         <button
                             type="button"
@@ -1105,7 +1110,8 @@ export default function Index({
                             {saving ? 'Αποθήκευση…' : 'Αποθήκευση διαθεσιμότητας'}
                         </button>
                     </div>
-                </section>
+                    ) : null}
+                </fieldset>
             )}
 
             {tab === 'bookings' && (

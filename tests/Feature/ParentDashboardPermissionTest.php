@@ -84,10 +84,10 @@ class ParentDashboardPermissionTest extends TestCase
 
         $this->actingAs($parent)
             ->get(route('dashboard'))
-            ->assertRedirect(route('admin.announcements.index'));
+            ->assertRedirect(route('portal.parent'));
 
         $this->actingAs($parent)
             ->get('/')
-            ->assertRedirect(route('admin.announcements.index'));
+            ->assertRedirect(route('portal.parent'));
     }
 }

@@ -40,6 +40,10 @@ class DashboardController extends Controller
         $clubId = $club->id;
         $role = $user?->roleInClub($club);
 
+        if (in_array($role, [Roles::PARENT, Roles::ATHLETE], true)) {
+            return redirect()->route(ClubHome::routeName($user));
+        }
+
         if ($role === Roles::DOCTOR) {
             return $this->doctorDashboard($request, $club);
         }

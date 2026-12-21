@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Models\PartnerBusiness;
 use App\Models\PartnerOffer;
+use App\Support\FamilyRoleAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -18,7 +19,9 @@ class PartnerController extends ClubResourceController
 
     public function index(Request $request): Response
     {
-        $response = parent::index($request);
+        $response = parent::index($request)->with([
+            'familyReadOnly' => FamilyRoleAccess::isFamily($request),
+        ]);
         $clubId = $this->clubId($request);
         $offers = PartnerOffer::query()->withoutGlobalScopes()
             ->where('club_id', $clubId)
@@ -66,6 +69,8 @@ class PartnerController extends ClubResourceController
 
     public function store(Request $request): RedirectResponse
     {
+        FamilyRoleAccess::denyWrites($request);
+
         $payload = $this->validatedPartner($request);
         $this->clubResourceStore($request, PartnerBusiness::class, $payload);
 
@@ -74,6 +79,8 @@ class PartnerController extends ClubResourceController
 
     public function update(Request $request, string $id): RedirectResponse
     {
+        FamilyRoleAccess::denyWrites($request);
+
         $payload = $this->validatedPartner($request);
         $record = $this->clubQuery(PartnerBusiness::class, $request)->findOrFail($id);
         $existing = is_array($record->meta) ? $record->meta : [];
@@ -85,6 +92,8 @@ class PartnerController extends ClubResourceController
 
     public function storeOffer(Request $request, string $id): RedirectResponse
     {
+        FamilyRoleAccess::denyWrites($request);
+
         $this->clubQuery(PartnerBusiness::class, $request)->findOrFail($id);
         $data = $request->validate([
             'title' => ['required', 'string', 'max:200'],
@@ -108,6 +117,8 @@ class PartnerController extends ClubResourceController
 
     public function toggleFavorite(Request $request, string $id): RedirectResponse
     {
+        FamilyRoleAccess::denyWrites($request);
+
         $partner = $this->clubQuery(PartnerBusiness::class, $request)->findOrFail($id);
         $meta = is_array($partner->meta) ? $partner->meta : [];
         $meta['favorite'] = ! (bool) ($meta['favorite'] ?? false);

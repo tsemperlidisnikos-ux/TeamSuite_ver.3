@@ -8,6 +8,7 @@ use App\Models\AcademyClass;
 use App\Models\Sport;
 use App\Models\Training;
 use App\Support\AdminClubResources;
+use App\Support\FamilyRoleAccess;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -253,6 +254,8 @@ abstract class ClubResourceController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        FamilyRoleAccess::denyWrites($request);
+
         $config = $this->config();
         $validated = $request->validate($config['rules']);
         $validated = $this->normalizeBooleans($validated, $config['fields']);
@@ -272,6 +275,8 @@ abstract class ClubResourceController extends Controller
 
     public function update(Request $request, string $id): RedirectResponse
     {
+        FamilyRoleAccess::denyWrites($request);
+
         $config = $this->config();
         $validated = $request->validate($config['rules']);
         $validated = $this->normalizeBooleans($validated, $config['fields']);
@@ -292,6 +297,8 @@ abstract class ClubResourceController extends Controller
 
     public function destroy(Request $request, string $id): RedirectResponse
     {
+        FamilyRoleAccess::denyWrites($request);
+
         $config = $this->config();
 
         $this->clubResourceDestroy($request, $config['model'], $id);

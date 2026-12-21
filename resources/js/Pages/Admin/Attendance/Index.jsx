@@ -25,6 +25,7 @@ export default function Index({
     historyDates = [],
     dateLabel = '',
     classSport = null,
+    familyReadOnly = false,
 }) {
     const flash = usePage().props.flash;
     const [notifyAbsence, setNotifyAbsence] = useState(false);
@@ -37,7 +38,7 @@ export default function Index({
     };
 
     const setMark = (athleteId, status) => {
-        if (!filters.class_id) return;
+        if (familyReadOnly || !filters.class_id) return;
         router.post(
             route('admin.attendance.upsert'),
             {
@@ -150,6 +151,7 @@ export default function Index({
                         />
                     </div>
                 </label>
+                {!familyReadOnly ? (
                 <label className="flex items-center gap-2 rounded-md border border-ts-border px-3 py-1.5 text-sm">
                     <input
                         type="checkbox"
@@ -158,6 +160,8 @@ export default function Index({
                     />
                     Ειδοποίηση σε απουσία
                 </label>
+                ) : null}
+                {!familyReadOnly ? (
                 <button
                     type="button"
                     className="rounded-md border border-emerald-200 px-3 py-1.5 text-sm text-emerald-800"
@@ -165,6 +169,8 @@ export default function Index({
                 >
                     Όλοι παρόντες
                 </button>
+                ) : null}
+                {!familyReadOnly ? (
                 <button
                     type="button"
                     className="rounded-md border border-rose-200 px-3 py-1.5 text-sm text-rose-700"
@@ -172,6 +178,8 @@ export default function Index({
                 >
                     Όλοι απόντες
                 </button>
+                ) : null}
+                {!familyReadOnly ? (
                 <button
                     type="button"
                     className="rounded-md bg-ts-accent px-3 py-1.5 text-sm text-ts-accent-fg"
@@ -179,6 +187,7 @@ export default function Index({
                 >
                     Αποθήκευση
                 </button>
+                ) : null}
                 <button
                     type="button"
                     className="rounded-md border border-ts-border px-3 py-1.5 text-sm hover:bg-ts-hover"
@@ -254,6 +263,7 @@ export default function Index({
                                         </td>
                                         <td className="hidden px-3 py-2 print:table-cell"> </td>
                                         <td className="px-3 py-2 print:hidden">
+                                            {!familyReadOnly ? (
                                             <div className="flex justify-end gap-1">
                                                 <button
                                                     type="button"
@@ -296,6 +306,7 @@ export default function Index({
                                                     ×
                                                 </button>
                                             </div>
+                                            ) : null}
                                         </td>
                                     </tr>
                                 ))}

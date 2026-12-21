@@ -38,7 +38,7 @@ class ParentCannotSendAnnouncementsTest extends TestCase
         $parentUser->clubs()->attach($club->id, [
             'role' => 'parent',
             'is_active' => true,
-            'permissions' => json_encode(['dashboard', 'fees', 'settings']),
+            'permissions' => json_encode(['dashboard', 'fees', 'announcements', 'settings']),
         ]);
 
         $athlete = Athlete::query()->withoutGlobalScopes()->create([

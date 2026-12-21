@@ -301,7 +301,7 @@ export default function Index({
                     <h2 className="text-xl font-semibold text-ts-fg">Συνδρομές / Πληρωμές</h2>
                     <p className="text-sm text-ts-muted">
                         {parentReadOnly
-                            ? 'Υπόλοιπα συνδρομών μόνο για τα συνδεδεμένα παιδιά σας.'
+                            ? 'Υπόλοιπα συνδρομών μόνο ανάγνωσης.'
                             : 'Υπόλοιπα συνδρομών, πρότυπα χρεώσεων και υπενθυμίσεις οφειλών.'}
                     </p>
                 </div>
@@ -371,14 +371,17 @@ export default function Index({
                     />
                     Μόνο οφειλές
                 </label>
+                {!parentReadOnly ? (
                 <Link
                     href={route('admin.transactions.index')}
                     className="rounded-md border border-ts-border px-3 py-2 text-sm hover:bg-ts-hover"
                 >
                     Μετάβαση σε Συναλλαγές
                 </Link>
+                ) : null}
             </div>
 
+            {!parentReadOnly ? (
             <form
                 id="fees-bulk"
                 onSubmit={(e) => {
@@ -454,14 +457,17 @@ export default function Index({
                     Δημιουργία χρεώσεων
                 </button>
             </form>
+            ) : null}
 
             <div className="mb-8 overflow-x-auto rounded-lg border border-ts-border bg-ts-surface">
                 <table className="min-w-full text-sm">
                     <thead className="bg-ts-surface-2 text-xs uppercase text-ts-muted">
                         <tr>
+                            {!parentReadOnly ? (
                             <th className="w-8 px-3 py-2">
                                 <input type="checkbox" checked={allSelected} onChange={toggleAll} />
                             </th>
+                            ) : null}
                             <SortableTh
                                 column="last_name"
                                 label={SORT_LABELS.last_name}
@@ -498,6 +504,7 @@ export default function Index({
                     <tbody>
                         {sortedRows.map((r) => (
                             <tr key={r.id} className="border-t border-ts-border">
+                                {!parentReadOnly ? (
                                 <td className="px-3 py-2">
                                     <input
                                         type="checkbox"
@@ -505,6 +512,7 @@ export default function Index({
                                         onChange={() => toggleOne(r.id)}
                                     />
                                 </td>
+                                ) : null}
                                 <td className="px-3 py-2 font-medium text-ts-fg">{r.last_name}</td>
                                 <td className="px-3 py-2 font-medium text-ts-fg">{r.first_name}</td>
                                 <td className="px-3 py-2 text-ts-muted">{r.class_names || '—'}</td>
@@ -529,7 +537,7 @@ export default function Index({
                                 </td>
                                 <td className="px-3 py-2 text-right">
                                     <div className="flex flex-wrap justify-end gap-2">
-                                        {r.owed > 0.009 ? (
+                                        {!parentReadOnly && r.owed > 0.009 ? (
                                             <button
                                                 type="button"
                                                 className="rounded-md border border-ts-border px-2 py-1 text-xs hover:bg-ts-hover"
@@ -538,13 +546,15 @@ export default function Index({
                                                 Υπενθύμιση
                                             </button>
                                         ) : null}
+                                        {!parentReadOnly ? (
                                         <Link
                                             href={route('admin.athletes.show', r.id)}
                                             className="rounded-md border border-ts-border px-2 py-1 text-xs hover:bg-ts-hover"
                                         >
                                             Προφίλ
                                         </Link>
-                                        {r.owed > 0.009 ? (
+                                        ) : null}
+                                        {!parentReadOnly && r.owed > 0.009 ? (
                                             <button
                                                 type="button"
                                                 className="rounded-md border border-ts-border px-2 py-1 text-xs hover:bg-ts-hover"

@@ -12,6 +12,7 @@ use App\Models\ClubMember;
 use App\Models\ClubSeason;
 use App\Models\ReceiptSeries;
 use App\Services\Fees\AthleteSeasonLedger;
+use App\Support\FamilyRoleAccess;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -41,10 +42,19 @@ class TransactionController extends Controller
             $request->query('season_start', $this->seasonLedger->currentSeasonStart()),
         );
 
-        $showingMembers = $sport === self::MEMBERS_SPORT_FILTER;
+        $familyAthleteIds = FamilyRoleAccess::athleteIds($request);
+        $isFamily = $familyAthleteIds !== null;
+        $showingMembers = ! $isFamily && $sport === self::MEMBERS_SPORT_FILTER;
+        if ($isFamily) {
+            $memberId = '';
+            if ($athleteId !== '' && ! in_array($athleteId, $familyAthleteIds, true)) {
+                $athleteId = '';
+            }
+        }
         $seasonPeriods = $this->seasonLedger->seasonPeriods($seasonStart);
 
         $sports = $this->clubQuery(Athlete::class, $request)
+            ->when($isFamily, fn ($builder) => $builder->whereIn('id', $familyAthleteIds ?: ['']))
             ->where('status', '!=', 'inactive')
             ->whereNotNull('sport')
             ->where('sport', '!=', '')
@@ -95,6 +105,7 @@ class TransactionController extends Controller
             })->values();
         } else {
             $athletes = $this->clubQuery(Athlete::class, $request)
+                ->when($isFamily, fn ($builder) => $builder->whereIn('id', $familyAthleteIds ?: ['']))
                 ->where('status', '!=', 'inactive')
                 ->orderBy('last_name')
                 ->orderBy('first_name')
@@ -135,7 +146,7 @@ class TransactionController extends Controller
             $athleteIds = $athletes->pluck('id');
             $seasonBalances = $this->seasonBalancesByParty($clubId, $athleteIds, $seasonPeriods, 'athlete_id');
 
-            $athleteRows = $athletes->map(function (Athlete $athlete) use ($seasonBalances) {
+            $athleteRows = $athletes->map(function (Athlete $athlete) use ($seasonBalances, $isFamily) {
                 $registration = trim((string) ($athlete->meta['registration_number'] ?? ''));
                 $fatherName = trim((string) (
                     $athlete->meta['father_first_name']
@@ -149,7 +160,7 @@ class TransactionController extends Controller
                     'last_name' => $athlete->last_name,
                     'birth_date' => optional($athlete->birth_date)?->toDateString(),
                     'sport' => $athlete->sport,
-                    'amka' => $athlete->amka_encrypted ?: '',
+                    'amka' => $isFamily ? '' : ($athlete->amka_encrypted ?: ''),
                     // Αρ. Δελτίου: federation registration; fall back to empty dash on UI
                     'registration_number' => $registration,
                     'father_first_name' => $fatherName,
@@ -214,7 +225,7 @@ class TransactionController extends Controller
                     'phone' => $athlete->phone,
                     'sport' => $athlete->sport,
                     'city' => $athlete->meta['city'] ?? '',
-                    'amka' => $athlete->amka_encrypted ?: '',
+                    'amka' => $isFamily ? '' : ($athlete->amka_encrypted ?: ''),
                     'registration_number' => $athlete->meta['registration_number'] ?? '',
                     'father_first_name' => $fatherName,
                     'father_name' => $fatherName,
@@ -271,11 +282,12 @@ class TransactionController extends Controller
             'clubLogoUrl' => $clubLogoUrl,
             'filters' => [
                 'q' => $q,
-                'sport' => $sport,
+                'sport' => $showingMembers ? $sport : ($sport === self::MEMBERS_SPORT_FILTER ? '' : $sport),
                 'athlete_id' => $athleteId,
                 'member_id' => $memberId,
                 'season_start' => $seasonStart,
             ],
+            'canManage' => ! $isFamily,
         ]);
     }
 

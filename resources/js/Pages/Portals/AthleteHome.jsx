@@ -26,7 +26,21 @@ export default function AthleteHome({
     attendanceStats = { present: 0, absent: 0, rate: 0 },
     progress_reports = [],
     progress_skill_labels = {},
+    permissions = [],
 }) {
+    const canFees = permissions.includes('fees');
+    const canSchedule = permissions.includes('schedule');
+    const canAttendance = permissions.includes('attendance');
+    const canAnnouncements = permissions.includes('announcements');
+    const visibleTabs = TABS.filter((item) => {
+        if (item.id === 'schedule') {
+            return canSchedule;
+        }
+        if (item.id === 'announcements') {
+            return canAnnouncements;
+        }
+        return true;
+    });
     const [tab, setTab] = useState('home');
     const name = athlete
         ? `${athlete.first_name || ''} ${athlete.last_name || ''}`.trim()
@@ -66,6 +80,7 @@ export default function AthleteHome({
 
                 {tab === 'home' && athlete && (
                     <>
+                        {canFees ? (
                         <section className="rounded-lg border border-ts-border bg-ts-surface p-4">
                             <div className="text-[11px] uppercase text-ts-muted">Υπόλοιπο λογαριασμού</div>
                             <div className="mt-1 text-2xl font-semibold">
@@ -78,6 +93,8 @@ export default function AthleteHome({
                                 {balance > 0 ? 'Υπάρχει οφειλή.' : 'Δεν υπάρχει οφειλή.'}
                             </p>
                         </section>
+                        ) : null}
+                        {canSchedule ? (
                         <section>
                             <h2 className="mb-2 text-sm font-semibold text-ts-muted">
                                 Πρόγραμμα προπονήσεων
@@ -95,10 +112,11 @@ export default function AthleteHome({
                                 </div>
                             ))}
                         </section>
+                        ) : null}
                     </>
                 )}
 
-                {tab === 'schedule' && (
+                {tab === 'schedule' && canSchedule && (
                     <section>
                         <h2 className="mb-2 text-sm font-semibold text-ts-muted">Πρόγραμμα</h2>
                         {trainings.map((t) => (
@@ -142,6 +160,7 @@ export default function AthleteHome({
                 {tab === 'card' && (
                     <section className="space-y-3">
                         <h2 className="text-sm font-semibold text-ts-muted">Κάρτα υγείας & παρουσίες</h2>
+                        {canAttendance && attendanceStats ? (
                         <div className="grid grid-cols-3 gap-2">
                             <div className="rounded-lg border border-ts-border bg-ts-surface p-3 text-center">
                                 <div className="text-xl font-semibold">{attendanceStats.present}</div>
@@ -156,6 +175,7 @@ export default function AthleteHome({
                                 <div className="text-[11px] text-ts-muted">Συμμετοχή</div>
                             </div>
                         </div>
+                        ) : null}
                         {athlete && (
                             <p className="text-sm text-ts-muted">
                                 Κάρτα υγείας:{' '}
@@ -169,7 +189,7 @@ export default function AthleteHome({
                     </section>
                 )}
 
-                {tab === 'announcements' && (
+                {tab === 'announcements' && canAnnouncements && (
                     <section>
                         <h2 className="mb-2 text-sm font-semibold text-ts-muted">Ανακοινώσεις</h2>
                         {announcements.length === 0 && (
@@ -201,7 +221,7 @@ export default function AthleteHome({
             </main>
 
             <nav className="fixed inset-x-0 bottom-0 flex border-t border-ts-border bg-ts-surface">
-                {TABS.map((t) => (
+                {visibleTabs.map((t) => (
                     <button
                         key={t.id}
                         type="button"

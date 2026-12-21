@@ -43,6 +43,7 @@ function flattenSizes(chart) {
 
 export default function Index({
     tab,
+    familyPasswordOnly = false,
     setupBanner = null,
     club,
     settings,
@@ -73,19 +74,21 @@ export default function Index({
     const [advancedOpen, setAdvancedOpen] = useState(
         MORE_TABS.some((t) => t.id === tab),
     );
-    const primaryTabs = PRIMARY_TABS.filter((t) =>
-        t.id === 'users' ? canManageUsers : true,
-    );
-    const moreTabs = MORE_TABS.filter((t) => {
-        if (t.id === 'amka') {
-            return canAccessAmka;
-        }
-        if (t.id === 'activity') {
-            return isPlatformAdmin;
-        }
+    const primaryTabs = familyPasswordOnly
+        ? []
+        : PRIMARY_TABS.filter((t) => (t.id === 'users' ? canManageUsers : true));
+    const moreTabs = familyPasswordOnly
+        ? MORE_TABS.filter((t) => t.id === 'password')
+        : MORE_TABS.filter((t) => {
+              if (t.id === 'amka') {
+                  return canAccessAmka;
+              }
+              if (t.id === 'activity') {
+                  return isPlatformAdmin;
+              }
 
-        return true;
-    });
+              return true;
+          });
 
     const setTab = (id) => {
         if (id === 'backup') {
@@ -332,57 +335,62 @@ export default function Index({
 
             <h2 className="mb-1 text-xl font-semibold text-ts-fg">Ρυθμίσεις</h2>
             <p className="mb-3 text-sm text-ts-muted">
-                Τα βασικά για να λειτουργήσει ο σύλλογος είναι εδώ. Email, SMS, GDPR και backup
-                βρίσκονται στα προχωρημένα.
+                {familyPasswordOnly
+                    ? 'Από εδώ αλλάζετε τον κωδικό του λογαριασμού σας.'
+                    : 'Τα βασικά για να λειτουργήσει ο σύλλογος είναι εδώ. Email, SMS, GDPR και backup βρίσκονται στα προχωρημένα.'}
             </p>
 
-            <ClubSetupBanner setupBanner={setupBanner} />
+            {!familyPasswordOnly && <ClubSetupBanner setupBanner={setupBanner} />}
 
-            <nav className="mb-2 flex flex-wrap gap-4 border-b border-ts-border">
-                {primaryTabs.map((t) => {
-                    const active =
-                        tab === t.id ||
-                        (t.id === 'payments' && ['viva', 'stripe', 'eurobank'].includes(tab));
-                    return (
-                        <button
-                            key={t.id}
-                            type="button"
-                            onClick={() => setTab(t.id)}
-                            className={`-mb-px border-b-2 px-1 py-2 text-sm ${
-                                active
-                                    ? 'border-ts-accent font-medium text-ts-fg'
-                                    : 'border-transparent text-ts-muted hover:text-ts-fg'
-                            }`}
-                        >
-                            {t.label}
-                        </button>
-                    );
-                })}
-            </nav>
+            {!familyPasswordOnly && (
+                <>
+                    <nav className="mb-2 flex flex-wrap gap-4 border-b border-ts-border">
+                        {primaryTabs.map((t) => {
+                            const active =
+                                tab === t.id ||
+                                (t.id === 'payments' && ['viva', 'stripe', 'eurobank'].includes(tab));
+                            return (
+                                <button
+                                    key={t.id}
+                                    type="button"
+                                    onClick={() => setTab(t.id)}
+                                    className={`-mb-px border-b-2 px-1 py-2 text-sm ${
+                                        active
+                                            ? 'border-ts-accent font-medium text-ts-fg'
+                                            : 'border-transparent text-ts-muted hover:text-ts-fg'
+                                    }`}
+                                >
+                                    {t.label}
+                                </button>
+                            );
+                        })}
+                    </nav>
 
-            <details
-                className="mb-4 rounded-md border border-ts-border bg-ts-surface px-3 py-2"
-                open={advancedOpen}
-                onToggle={(e) => setAdvancedOpen(e.currentTarget.open)}
-            >
-                <summary className="cursor-pointer text-sm text-ts-fg-soft">Για προχωρημένους</summary>
-                <div className="mt-2 flex flex-wrap gap-1">
-                    {moreTabs.map((t) => (
-                        <button
-                            key={t.id}
-                            type="button"
-                            onClick={() => setTab(t.id)}
-                            className={`rounded-md px-2.5 py-1 text-xs ${
-                                tab === t.id
-                                    ? 'bg-sky-900/40 text-sky-200'
-                                    : 'text-ts-muted hover:text-ts-fg'
-                            }`}
-                        >
-                            {t.label}
-                        </button>
-                    ))}
-                </div>
-            </details>
+                    <details
+                        className="mb-4 rounded-md border border-ts-border bg-ts-surface px-3 py-2"
+                        open={advancedOpen}
+                        onToggle={(e) => setAdvancedOpen(e.currentTarget.open)}
+                    >
+                        <summary className="cursor-pointer text-sm text-ts-fg-soft">Για προχωρημένους</summary>
+                        <div className="mt-2 flex flex-wrap gap-1">
+                            {moreTabs.map((t) => (
+                                <button
+                                    key={t.id}
+                                    type="button"
+                                    onClick={() => setTab(t.id)}
+                                    className={`rounded-md px-2.5 py-1 text-xs ${
+                                        tab === t.id
+                                            ? 'bg-sky-900/40 text-sky-200'
+                                            : 'text-ts-muted hover:text-ts-fg'
+                                    }`}
+                                >
+                                    {t.label}
+                                </button>
+                            ))}
+                        </div>
+                    </details>
+                </>
+            )}
 
             {tab === 'club' && (
                 <form
