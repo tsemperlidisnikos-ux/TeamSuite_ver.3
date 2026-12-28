@@ -6,9 +6,11 @@ use App\Models\AthleteDocument;
 use App\Models\RegistrationApplication;
 use App\Models\WarehouseProduct;
 use App\Services\Backup\ClubBackupProgress;
+use App\Services\Platform\PlatformChatService;
 use App\Services\Platform\PlatformConfigService;
 use App\Support\FamilyRoleAccess;
 use App\Support\Navigation;
+use App\Support\PlatformChatAccess;
 use App\Support\Roles;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -124,10 +126,17 @@ class HandleInertiaRequests extends Middleware
                 $club?->id ?? $user?->active_club_id
             ),
             'appVersion' => config('app.teamsuite_version', '3.0.0'),
+            'supportChatUnread' => $user && $club && PlatformChatAccess::canUse($user, $club)
+                ? app(PlatformChatService::class)->unreadCountForClub($user, $club)
+                : 0,
+            'platformChatUnread' => $user?->is_platform_admin
+                ? app(PlatformChatService::class)->unreadCountForPlatform($user)
+                : 0,
             'flash' => [
                 'backup_dry_run' => fn () => $request->session()->get('backup_dry_run'),
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
+                'provisioned' => fn () => $request->session()->get('provisioned'),
             ],
         ];
     }

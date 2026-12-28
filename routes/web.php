@@ -29,6 +29,7 @@ use App\Http\Controllers\Admin\SeasonRolloverController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\SportController;
 use App\Http\Controllers\Admin\StaffMemberController;
+use App\Http\Controllers\Admin\SupportChatController;
 use App\Http\Controllers\Admin\TrainingController;
 use App\Http\Controllers\Admin\TransactionController;
 use App\Http\Controllers\Admin\WarehouseController;
@@ -42,6 +43,7 @@ use App\Http\Controllers\Platform\PlatformBackupController;
 use App\Http\Controllers\Platform\PlatformHostingController;
 use App\Http\Controllers\Platform\PlatformSettingsController;
 use App\Http\Controllers\Platform\PlatformUserController;
+use App\Http\Controllers\Platform\SupportChatController as PlatformSupportChatController;
 use App\Http\Controllers\Platform\WaitlistController;
 use App\Http\Controllers\Portal\AthletePortalController;
 use App\Http\Controllers\Portal\CoachPortalController;
@@ -124,6 +126,12 @@ Route::middleware(['auth', 'verified', 'club', 'club.module', 'club.activity'])-
     Route::patch('/admin/announcements/{id}', [AnnouncementController::class, 'update'])->name('admin.announcements.update');
     Route::post('/admin/announcements/{id}/resend-failed', [AnnouncementController::class, 'resendFailed'])->name('admin.announcements.resend-failed');
     Route::delete('/admin/announcements/{id}', [AnnouncementController::class, 'destroy'])->name('admin.announcements.destroy');
+
+    Route::get('/admin/support-chat', [SupportChatController::class, 'index'])->name('admin.support-chat.index');
+    Route::post('/admin/support-chat', [SupportChatController::class, 'store'])->name('admin.support-chat.store');
+    Route::get('/admin/support-chat/{id}', [SupportChatController::class, 'show'])->name('admin.support-chat.show');
+    Route::post('/admin/support-chat/{id}/reply', [SupportChatController::class, 'reply'])->name('admin.support-chat.reply');
+    Route::post('/admin/support-chat/{id}/close', [SupportChatController::class, 'close'])->name('admin.support-chat.close');
 
     $resources = [
         'coaches' => CoachController::class,
@@ -358,6 +366,10 @@ Route::middleware(['auth', 'verified', 'platform', 'club.activity'])->prefix('pl
     Route::post('/waitlist', [WaitlistController::class, 'store'])->name('waitlist.store');
     Route::patch('/waitlist/{id}', [WaitlistController::class, 'update'])->name('waitlist.update');
     Route::delete('/waitlist/{id}', [WaitlistController::class, 'destroy'])->name('waitlist.destroy');
+    Route::get('/chat', [PlatformSupportChatController::class, 'index'])->name('chat.index');
+    Route::get('/chat/{id}', [PlatformSupportChatController::class, 'show'])->name('chat.show');
+    Route::post('/chat/{id}/reply', [PlatformSupportChatController::class, 'reply'])->name('chat.reply');
+    Route::post('/chat/{id}/close', [PlatformSupportChatController::class, 'close'])->name('chat.close');
     Route::get('/logins', [LoginActivityController::class, 'index'])->name('logins.index');
     Route::delete('/logins/{login}', [LoginActivityController::class, 'destroy'])->name('logins.destroy');
     Route::delete('/logins', [LoginActivityController::class, 'destroyAll'])->name('logins.destroy-all');

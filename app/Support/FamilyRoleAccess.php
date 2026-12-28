@@ -104,7 +104,7 @@ final class FamilyRoleAccess
         }
 
         if (is_string($routeName) && $routeName !== '') {
-            foreach (['admin.settings.backup', 'admin.settings.gdpr', 'admin.settings.seasons.rollover', 'admin.receipts', 'admin.activity', 'admin.setup', 'admin.athlete-documents'] as $blocked) {
+            foreach (['admin.settings.backup', 'admin.settings.gdpr', 'admin.settings.seasons.rollover', 'admin.receipts', 'admin.activity', 'admin.setup', 'admin.athlete-documents', 'admin.support-chat'] as $blocked) {
                 if ($routeName === $blocked || str_starts_with($routeName, $blocked.'.')) {
                     return false;
                 }

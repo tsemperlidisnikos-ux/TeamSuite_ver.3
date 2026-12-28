@@ -14,7 +14,8 @@ export default function PlatformLayout({
     activeNav = 'manage',
     wide = false,
 }) {
-    const { auth, flash } = usePage().props;
+    const { auth, flash, platformChatUnread } = usePage().props;
+    const chatUnread = Number(platformChatUnread || 0);
     const shell = wide ? 'mx-auto w-full max-w-[1600px] px-3 py-4 lg:px-6' : 'mx-auto max-w-7xl px-4 py-6 lg:px-8';
     const nav = [
         { id: 'manage', label: 'Διαχείριση', href: platformHref('platform.dashboard', '/platform') },
@@ -22,6 +23,7 @@ export default function PlatformLayout({
         { id: 'club-users', label: 'Χρήστες συλλόγου', href: platformHref('platform.club-users.index', '/platform/club-users') },
         { id: 'packages', label: 'Πακέτα αδειών', href: platformHref('platform.license-packages.index', '/platform/license-packages') },
         { id: 'waitlist', label: 'Λίστα αναμονής', href: platformHref('platform.waitlist.index', '/platform/waitlist') },
+        { id: 'chat', label: 'Συνομιλίες', href: platformHref('platform.chat.index', '/platform/chat') },
         { id: 'logins', label: 'Ιστορικό εισόδων', href: platformHref('platform.logins.index', '/platform/logins') },
         { id: 'clubs', label: 'Σύλλογοι', href: platformHref('platform.clubs.index', '/platform/clubs') },
         { id: 'activity', label: 'Ημερολόγιο συλλόγου', href: platformHref('platform.activity.index', '/platform/activity') },
@@ -53,6 +55,7 @@ export default function PlatformLayout({
                                 }`}
                             >
                                 {item.label}
+                                {item.id === 'chat' && chatUnread > 0 ? ` (${chatUnread > 99 ? '99+' : chatUnread})` : ''}
                             </Link>
                         ))}
                         <Link

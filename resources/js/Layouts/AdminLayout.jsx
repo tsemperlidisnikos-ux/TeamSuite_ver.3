@@ -16,7 +16,7 @@ function routeIsActive(routeName) {
 }
 
 export default function AdminLayout({ title, children, compact = false }) {
-    const { auth, navigation, currentClub, appVersion, flash, clubAlerts, platformBranding } =
+    const { auth, navigation, currentClub, appVersion, flash, clubAlerts, platformBranding, supportChatUnread } =
         usePage().props;
     const isImpersonating = !!auth?.impersonating;
     const [drawerOpen, setDrawerOpen] = useState(false);
@@ -27,6 +27,8 @@ export default function AdminLayout({ title, children, compact = false }) {
     const clubRole = auth?.user?.role || '';
     const canQuickClubExport =
         !!isPlatformAdmin || clubRole === 'admin' || clubRole === 'secretariat';
+    const canSupportChat = canQuickClubExport;
+    const chatUnread = Number(supportChatUnread || 0);
     const lowStock = Number(clubAlerts?.lowStock || 0);
     const pendingRegs = Number(clubAlerts?.pendingRegistrations || 0);
     const pendingDocuments = Number(clubAlerts?.pendingDocuments || 0);
@@ -144,6 +146,24 @@ export default function AdminLayout({ title, children, compact = false }) {
                         );
                     })}
 
+                    {canSupportChat && (
+                        <Link
+                            href={route('admin.support-chat.index')}
+                            className={`mt-2 flex items-center justify-between gap-2 rounded-md px-3 py-2 text-sm transition ${
+                                routeIsActive('admin.support-chat.index')
+                                    ? 'bg-ts-accent text-ts-accent-fg'
+                                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                            }`}
+                        >
+                            <span>Συνομιλία με πλατφόρμα</span>
+                            {badgeText(chatUnread) && (
+                                <span className="min-w-[1.25rem] rounded-full bg-rose-600 px-1.5 py-0.5 text-center text-[10px] font-semibold leading-none text-white">
+                                    {badgeText(chatUnread)}
+                                </span>
+                            )}
+                        </Link>
+                    )}
+
                     {isPlatformAdmin && (
                         <Link
                             href={route('platform.dashboard')}
@@ -164,6 +184,8 @@ export default function AdminLayout({ title, children, compact = false }) {
             currentClub,
             isPlatformAdmin,
             canQuickClubExport,
+            canSupportChat,
+            chatUnread,
             clubRole,
             appVersion,
             clubAlerts,

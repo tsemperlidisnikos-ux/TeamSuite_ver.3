@@ -1,5 +1,5 @@
 import PlatformLayout from '@/Layouts/PlatformLayout';
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 
 const STATUS = {
     pending: 'Εκκρεμεί',
@@ -8,6 +8,8 @@ const STATUS = {
 };
 
 export default function Waitlist({ rows }) {
+    const { flash } = usePage().props;
+    const provisioned = flash?.provisioned;
     const form = useForm({
         email: '',
         club_name: '',
@@ -16,14 +18,18 @@ export default function Waitlist({ rows }) {
         notes: '',
     });
 
+    const approve = (id) => {
+        router.patch(route('platform.waitlist.update', id), { status: 'approved' });
+    };
+
     return (
         <PlatformLayout title="Λίστα αναμονής ακαδημιών" activeNav="waitlist">
             <Head title="Λίστα αναμονής" />
 
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <p className="text-sm text-ts-muted">
-                    Πηγή: δημόσια φόρμα εγγραφής ακαδημίας (register). Έγκριση δημιουργεί λογαριασμό
-                    συλλόγου.
+                    Πηγή: δημόσια φόρμα εγγραφής ακαδημίας (register). Η έγκριση δημιουργεί σύλλογο και
+                    λογαριασμό διαχειριστή.
                 </p>
                 <button
                     type="button"
@@ -33,6 +39,21 @@ export default function Waitlist({ rows }) {
                     Ανανέωση
                 </button>
             </div>
+
+            {provisioned && (
+                <div className="mb-4 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm text-emerald-900">
+                    <div className="font-medium">Στοιχεία εισόδου για «{provisioned.club_name}»</div>
+                    <div className="mt-1">Email: {provisioned.email}</div>
+                    {provisioned.password ? (
+                        <div>Κωδικός: {provisioned.password}</div>
+                    ) : (
+                        <div>Ο χρήστης υπήρχε ήδη. Ο κωδικός του δεν άλλαξε.</div>
+                    )}
+                    <div className="mt-1 text-xs">
+                        Δώστε αυτά τα στοιχεία στον υπεύθυνο του συλλόγου. Ο κωδικός εμφανίζεται μία φορά.
+                    </div>
+                </div>
+            )}
 
             <form
                 className="mb-6 grid gap-2 rounded-lg border border-ts-border bg-ts-surface p-4 sm:grid-cols-2 lg:grid-cols-5"
@@ -127,12 +148,7 @@ export default function Waitlist({ rows }) {
                                             <button
                                                 type="button"
                                                 className="rounded bg-emerald-700 px-2 py-1 text-xs text-white"
-                                                onClick={() =>
-                                                    router.patch(
-                                                        route('platform.waitlist.update', r.id),
-                                                        { status: 'approved' },
-                                                    )
-                                                }
+                                                onClick={() => approve(r.id)}
                                             >
                                                 Έγκριση
                                             </button>
@@ -153,9 +169,20 @@ export default function Waitlist({ rows }) {
                                         <div className="space-y-1">
                                             <div className="text-xs text-ts-muted">
                                                 {r.status === 'approved'
-                                                    ? 'Λογαριασμός δημιουργήθηκε'
+                                                    ? r.account_ready
+                                                        ? 'Λογαριασμός δημιουργήθηκε'
+                                                        : 'Εγκρίθηκε χωρίς λογαριασμό'
                                                     : 'Απορρίφθηκε'}
                                             </div>
+                                            {r.status === 'approved' && !r.account_ready && (
+                                                <button
+                                                    type="button"
+                                                    className="rounded bg-emerald-700 px-2 py-1 text-xs text-white"
+                                                    onClick={() => approve(r.id)}
+                                                >
+                                                    Δημιουργία λογαριασμού
+                                                </button>
+                                            )}
                                             <button
                                                 type="button"
                                                 className="text-xs text-rose-400"
