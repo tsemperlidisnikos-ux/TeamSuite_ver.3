@@ -370,6 +370,7 @@ Route::middleware(['auth', 'verified', 'platform', 'club.activity'])->prefix('pl
     Route::get('/chat/{id}', [PlatformSupportChatController::class, 'show'])->name('chat.show');
     Route::post('/chat/{id}/reply', [PlatformSupportChatController::class, 'reply'])->name('chat.reply');
     Route::post('/chat/{id}/close', [PlatformSupportChatController::class, 'close'])->name('chat.close');
+    Route::delete('/chat/{id}', [PlatformSupportChatController::class, 'destroy'])->name('chat.destroy');
     Route::get('/logins', [LoginActivityController::class, 'index'])->name('logins.index');
     Route::delete('/logins/{login}', [LoginActivityController::class, 'destroy'])->name('logins.destroy');
     Route::delete('/logins', [LoginActivityController::class, 'destroyAll'])->name('logins.destroy-all');

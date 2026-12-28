@@ -28,6 +28,7 @@ export default function SupportChatPanel({
     createRoute = null,
     replyRoute,
     closeRoute,
+    deleteRoute = null,
     showClub = false,
     emptyLabel = 'Καμία συνομιλία ακόμα.',
 }) {
@@ -117,6 +118,19 @@ export default function SupportChatPanel({
                                         onClick={() => router.post(closeRoute(thread.id))}
                                     >
                                         Κλείσιμο
+                                    </button>
+                                )}
+                                {deleteRoute && (
+                                    <button
+                                        type="button"
+                                        className="rounded-md border border-rose-200 px-2 py-1 text-xs text-rose-600"
+                                        onClick={() => {
+                                            if (confirm('Διαγραφή συνομιλίας;')) {
+                                                router.delete(deleteRoute(thread.id));
+                                            }
+                                        }}
+                                    >
+                                        Διαγραφή
                                     </button>
                                 )}
                             </div>

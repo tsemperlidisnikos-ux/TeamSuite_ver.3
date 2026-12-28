@@ -57,4 +57,15 @@ class SupportChatController extends Controller
 
         return back()->with('success', 'Η συνομιλία έκλεισε.');
     }
+
+    public function destroy(Request $request, string $id): RedirectResponse
+    {
+        abort_unless($request->user()?->is_platform_admin, 403);
+        $thread = PlatformChatThread::query()->findOrFail($id);
+        $this->chat->delete($thread);
+
+        return redirect()
+            ->route('platform.chat.index')
+            ->with('success', 'Η συνομιλία διαγράφηκε.');
+    }
 }

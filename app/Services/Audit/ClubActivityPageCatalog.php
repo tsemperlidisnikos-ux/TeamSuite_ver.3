@@ -238,6 +238,7 @@ class ClubActivityPageCatalog
         'platform.waitlist.destroy' => 'Διέγραψε αίτηση αναμονής',
         'platform.chat.reply' => 'Απάντησε σε συνομιλία συλλόγου',
         'platform.chat.close' => 'Έκλεισε συνομιλία συλλόγου',
+        'platform.chat.destroy' => 'Διέγραψε συνομιλία συλλόγου',
         'admin.support-chat.store' => 'Άνοιξε συνομιλία με την πλατφόρμα',
         'admin.support-chat.reply' => 'Έστειλε μήνυμα στην πλατφόρμα',
         'admin.support-chat.close' => 'Έκλεισε συνομιλία με την πλατφόρμα',

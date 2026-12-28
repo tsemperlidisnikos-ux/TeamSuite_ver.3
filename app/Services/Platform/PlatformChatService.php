@@ -8,6 +8,7 @@ use App\Models\PlatformChatRead;
 use App\Models\PlatformChatThread;
 use App\Models\User;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class PlatformChatService
@@ -131,6 +132,15 @@ class PlatformChatService
     public function close(PlatformChatThread $thread): void
     {
         $thread->forceFill(['status' => PlatformChatThread::STATUS_CLOSED])->save();
+    }
+
+    public function delete(PlatformChatThread $thread): void
+    {
+        DB::transaction(function () use ($thread): void {
+            PlatformChatRead::query()->where('thread_id', $thread->id)->delete();
+            PlatformChatMessage::query()->where('thread_id', $thread->id)->delete();
+            $thread->delete();
+        });
     }
 
     public function unreadCountForClub(User $user, Club $club): int

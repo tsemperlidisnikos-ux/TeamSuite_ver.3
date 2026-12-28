@@ -17,6 +17,7 @@ export default function Chat({ threads = [], thread = null }) {
                 threadHref={(id) => route('platform.chat.show', id)}
                 replyRoute={(id) => route('platform.chat.reply', id)}
                 closeRoute={(id) => route('platform.chat.close', id)}
+                deleteRoute={(id) => route('platform.chat.destroy', id)}
                 emptyLabel="Κανένας σύλλογος δεν έχει ανοίξει συνομιλία."
             />
         </PlatformLayout>

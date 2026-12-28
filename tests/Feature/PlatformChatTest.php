@@ -131,6 +131,55 @@ class PlatformChatTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_platform_admin_can_delete_a_club_conversation(): void
+    {
+        [, $admin] = $this->clubUser(Roles::ADMIN);
+        $platform = $this->platformAdmin();
+
+        $this->actingAs($admin)
+            ->post(route('admin.support-chat.store'), [
+                'topic' => 'other',
+                'subject' => 'Προσωρινό θέμα',
+                'body' => 'Αυτό το μήνυμα θα διαγραφεί.',
+            ])
+            ->assertRedirect();
+
+        $thread = PlatformChatThread::query()->firstOrFail();
+
+        $this->actingAs($platform)
+            ->delete(route('platform.chat.destroy', $thread->id))
+            ->assertRedirect(route('platform.chat.index'));
+
+        $this->assertDatabaseMissing('platform_chat_threads', ['id' => $thread->id]);
+        $this->assertDatabaseMissing('platform_chat_messages', ['thread_id' => $thread->id]);
+        $this->assertDatabaseMissing('platform_chat_reads', ['thread_id' => $thread->id]);
+    }
+
+    public function test_club_admin_cannot_delete_a_platform_conversation(): void
+    {
+        [, $admin] = $this->clubUser(Roles::ADMIN);
+
+        $this->actingAs($admin)
+            ->post(route('admin.support-chat.store'), [
+                'topic' => 'technical',
+                'subject' => 'Θέμα συλλόγου',
+                'body' => 'Μήνυμα που πρέπει να μείνει.',
+            ])
+            ->assertRedirect();
+
+        $thread = PlatformChatThread::query()->firstOrFail();
+
+        $this->actingAs($admin)
+            ->delete(route('platform.chat.destroy', $thread->id))
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('platform_chat_threads', ['id' => $thread->id]);
+        $this->assertDatabaseHas('platform_chat_messages', [
+            'thread_id' => $thread->id,
+            'body' => 'Μήνυμα που πρέπει να μείνει.',
+        ]);
+    }
+
     /**
      * @return array{0: Club, 1: User}
      */
