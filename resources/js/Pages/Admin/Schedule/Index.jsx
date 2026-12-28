@@ -1,3 +1,4 @@
+import CourtConflictBanner from '@/Components/CourtConflictBanner';
 import Modal from '@/Components/Modal';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
@@ -64,8 +65,9 @@ export default function Index({
     weekStart,
     routes,
     familyReadOnly = false,
+    courtConflicts = [],
 }) {
-    const flash = usePage().props.flash;
+    const { flash, errors } = usePage().props;
     const isCoach = usePage().props.auth?.user?.role === 'coach';
     const canEdit = !isCoach && !familyReadOnly;
     const [sportFilter, setSportFilter] = useState(() => (isCoach ? sports[0] || '' : ''));
@@ -180,6 +182,17 @@ export default function Index({
                     {flash.success}
                 </div>
             )}
+            {errors && Object.keys(errors).length > 0 ? (
+                <div className="mb-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
+                    {Object.values(errors).flat().join(' ')}
+                </div>
+            ) : null}
+            {!familyReadOnly ? (
+                <CourtConflictBanner
+                    conflicts={courtConflicts}
+                    href={route('admin.calendar.index')}
+                />
+            ) : null}
 
             <div className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-ts-border bg-ts-surface p-3">
                 <label className="text-xs text-ts-muted">
@@ -408,6 +421,9 @@ export default function Index({
                             ))}
                         </select>
                     </label>
+                    {form.errors.facility_id ? (
+                        <p className="text-sm text-rose-700">{form.errors.facility_id}</p>
+                    ) : null}
                     <div className="flex justify-end gap-2">
                         {editing && (
                             <button

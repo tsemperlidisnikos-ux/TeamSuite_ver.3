@@ -11,6 +11,7 @@ use App\Models\RegistrationApplication;
 use App\Models\RentalBooking;
 use App\Models\Scopes\ClubScope;
 use App\Services\Admin\ClubDashboardMetrics;
+use App\Services\Facilities\CourtConflictService;
 use App\Support\ClubHome;
 use App\Support\ClubSetupWizard;
 use App\Support\Roles;
@@ -22,7 +23,7 @@ use Inertia\Response;
 
 class DashboardController extends Controller
 {
-    public function __invoke(Request $request, ClubDashboardMetrics $metrics): Response|RedirectResponse
+    public function __invoke(Request $request, ClubDashboardMetrics $metrics, CourtConflictService $courtConflicts): Response|RedirectResponse
     {
         $club = $request->attributes->get('currentClub')
             ?? $request->user()?->activeClub;
@@ -122,6 +123,7 @@ class DashboardController extends Controller
             'financeBySport' => $showFinance ? $dashboard['financeBySport'] : [],
             'till' => $showFinance ? $dashboard['till'] : null,
             'uncollectedRentals' => $showRentals ? $dashboard['uncollectedRentals'] : null,
+            'courtConflicts' => $courtConflicts->upcoming($clubId, now()->startOfDay(), now()->addDays(14)->endOfDay()),
             'doctor' => null,
         ]);
     }

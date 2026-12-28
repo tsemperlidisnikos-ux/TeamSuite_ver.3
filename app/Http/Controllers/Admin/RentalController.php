@@ -11,6 +11,7 @@ use App\Models\ScheduleSlot;
 use App\Models\SportMatch;
 use App\Models\Training;
 use App\Services\Audit\ClubActivityLogger;
+use App\Services\Facilities\CourtConflictService;
 use App\Support\ClubPublicMedia;
 use App\Support\FamilyRoleAccess;
 use App\Support\RentalFacilityIdMap;
@@ -25,6 +26,10 @@ use Inertia\Response;
 
 class RentalController extends ClubResourceController
 {
+    public function __construct(
+        private readonly CourtConflictService $courtConflicts,
+    ) {}
+
     protected function resourceKey(): string
     {
         return 'rentals';
@@ -227,10 +232,13 @@ class RentalController extends ClubResourceController
             'publicAppUrl' => rtrim((string) config('app.url'), '/'),
             'occupancy' => $occupancy,
             'familyReadOnly' => $familyReadOnly,
+            'courtConflicts' => $familyReadOnly
+                ? []
+                : $this->courtConflicts->upcoming($clubId, now()->startOfDay(), now()->addDays(60)->endOfDay()),
         ]);
     }
 
-    public function book(Request $request): RedirectResponse
+    public function book(Request $request, CourtConflictService $courtConflicts): RedirectResponse
     {
         FamilyRoleAccess::denyWrites($request);
 
@@ -281,14 +289,19 @@ class RentalController extends ClubResourceController
             }
         }
 
-        $created = 0;
+        $windows = [];
         foreach ($dates as $date) {
             $startsAt = Carbon::parse($date.' '.$data['start_time']);
             $endsAt = Carbon::parse($date.' '.$data['end_time']);
             if ($endsAt->lte($startsAt)) {
                 $endsAt->addDay();
             }
+            $courtConflicts->assertRentalAvailable($clubId, $facility->id, $startsAt, $endsAt);
+            $windows[] = [$date, $startsAt, $endsAt];
+        }
 
+        $created = 0;
+        foreach ($windows as [$date, $startsAt, $endsAt]) {
             $meta = [
                 'courtShare' => $data['court_share'],
                 'useLockerRoom' => (bool) ($data['use_locker_room'] ?? false),
@@ -347,6 +360,49 @@ class RentalController extends ClubResourceController
             ->with('success', $created > 1
                 ? "Καταχωρήθηκαν {$created} κρατήσεις."
                 : 'Η κράτηση καταχωρήθηκε.');
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        FamilyRoleAccess::denyWrites($request);
+
+        $config = $this->config();
+        $validated = $request->validate($config['rules']);
+        $startsAt = Carbon::parse($validated['starts_at']);
+        $endsAt = ! empty($validated['ends_at'])
+            ? Carbon::parse($validated['ends_at'])
+            : $startsAt->copy()->addHour();
+        $facilityId = $request->string('facility_id')->toString() ?: null;
+        if (($validated['status'] ?? 'pending') !== 'cancelled') {
+            $this->courtConflicts->assertRentalAvailable($this->clubId($request), $facilityId, $startsAt, $endsAt);
+        }
+
+        return parent::store($request);
+    }
+
+    public function update(Request $request, string $id): RedirectResponse
+    {
+        FamilyRoleAccess::denyWrites($request);
+
+        $booking = $this->clubQuery(RentalBooking::class, $request)->findOrFail($id);
+        $config = $this->config();
+        $validated = $request->validate($config['rules']);
+        $startsAt = Carbon::parse($validated['starts_at'] ?? $booking->starts_at);
+        $endsAt = ! empty($validated['ends_at'])
+            ? Carbon::parse($validated['ends_at'])
+            : ($booking->ends_at?->copy() ?? $startsAt->copy()->addHour());
+        $status = $validated['status'] ?? $booking->status;
+        if ($status !== 'cancelled') {
+            $this->courtConflicts->assertRentalAvailable(
+                $this->clubId($request),
+                $booking->facility_id,
+                $startsAt,
+                $endsAt,
+                $booking->id,
+            );
+        }
+
+        return parent::update($request, $id);
     }
 
     public function collect(Request $request, string $id): RedirectResponse
@@ -446,7 +502,7 @@ class RentalController extends ClubResourceController
             ->with('success', 'Η κράτηση ακυρώθηκε.');
     }
 
-    public function updateBooking(Request $request, string $id): RedirectResponse
+    public function updateBooking(Request $request, string $id, CourtConflictService $courtConflicts): RedirectResponse
     {
         FamilyRoleAccess::denyWrites($request);
 
@@ -483,6 +539,18 @@ class RentalController extends ClubResourceController
         if (! empty($data['date'])) {
             $starts = Carbon::parse($data['date'].' '.($data['start_time'] ?? $starts->format('H:i')));
             $ends = Carbon::parse($data['date'].' '.($data['end_time'] ?? $ends->format('H:i')));
+        }
+        if ($ends->lte($starts)) {
+            $ends->addDay();
+        }
+        if ($booking->status !== 'cancelled') {
+            $courtConflicts->assertRentalAvailable(
+                $clubId,
+                $booking->facility_id,
+                $starts,
+                $ends,
+                $booking->id,
+            );
         }
 
         $first = $data['customer_first_name'] ?? ($meta['customerFirstName'] ?? '');

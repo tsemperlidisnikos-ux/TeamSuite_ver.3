@@ -1,4 +1,5 @@
 import ClubSetupBanner from '@/Components/ClubSetupBanner';
+import CourtConflictBanner from '@/Components/CourtConflictBanner';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { Head, Link } from '@inertiajs/react';
 
@@ -169,6 +170,7 @@ export default function Dashboard({
     showFinance = true,
     showRentals = true,
     setupBanner = null,
+    courtConflicts = [],
 }) {
     if (view === 'doctor') {
         return <DoctorDashboard doctor={doctor} />;
@@ -194,6 +196,11 @@ export default function Dashboard({
             </div>
 
             <ClubSetupBanner setupBanner={setupBanner} />
+
+            <CourtConflictBanner
+                conflicts={courtConflicts}
+                href={route('admin.calendar.index')}
+            />
 
             {showRentals && uncollectedCount > 0 && (
                 <Link

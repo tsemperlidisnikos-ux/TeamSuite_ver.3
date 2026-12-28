@@ -9,6 +9,7 @@ use App\Models\Facility;
 use App\Models\RentalBooking;
 use App\Models\SportMatch;
 use App\Models\Training;
+use App\Services\Facilities\CourtConflictService;
 use App\Support\CoachClassScope;
 use App\Support\FamilyRoleAccess;
 use Carbon\Carbon;
@@ -20,7 +21,7 @@ class CalendarController extends Controller
 {
     use InteractsWithClubResource;
 
-    public function index(Request $request): Response
+    public function index(Request $request, CourtConflictService $courtConflicts): Response
     {
         $month = (int) $request->query('month', now()->month);
         $year = (int) $request->query('year', now()->year);
@@ -51,7 +52,7 @@ class CalendarController extends Controller
                 $query->whereIn('academy_class_id', $allowedClassIds === [] ? ['00000000-0000-0000-0000-000000000000'] : $allowedClassIds);
             })
             ->orderBy('starts_at')
-            ->get(['id', 'title', 'starts_at', 'ends_at', 'status', 'academy_class_id', 'facility_id', 'notes']);
+            ->get(['id', 'title', 'starts_at', 'ends_at', 'status', 'academy_class_id', 'facility_id', 'notes', 'meta']);
 
         $matches = $this->clubQuery(SportMatch::class, $request)
             ->whereBetween('starts_at', [$start, $end])
@@ -79,9 +80,18 @@ class CalendarController extends Controller
             if (! $day) {
                 continue;
             }
-            $location = $t->facility_id
-                ? ($facilityNameById[$t->facility_id] ?? null)
-                : ($t->notes ?: null);
+            $meta = is_array($t->meta) ? $t->meta : [];
+            $facilityName = $t->facility_id ? ($facilityNameById[$t->facility_id] ?? null) : null;
+            $location = Training::locationLabel($t->title, $meta, $facilityName);
+            if ($location === '—') {
+                $location = $t->notes ?: null;
+            }
+            $resolvedFacilityId = $t->facility_id;
+            if (! $resolvedFacilityId && $location) {
+                $resolvedFacilityId = $facilities->first(
+                    fn (Facility $facility) => strcasecmp($facility->name, (string) $location) === 0
+                )?->id;
+            }
             $events[$day][] = [
                 'id' => 't-'.$t->id,
                 'kind' => 'training',
@@ -90,7 +100,7 @@ class CalendarController extends Controller
                 'when_end' => optional($t->ends_at)->format('H:i'),
                 'status' => $t->status,
                 'class_id' => $t->academy_class_id,
-                'facility_id' => $t->facility_id,
+                'facility_id' => $resolvedFacilityId,
                 'location' => $location,
                 'venue' => $t->notes,
                 'href' => route('admin.attendance.index', [
@@ -171,6 +181,9 @@ class CalendarController extends Controller
                 'rentals' => $rentals->count(),
             ],
             'canManage' => ! $isFamily,
+            'courtConflicts' => $isFamily
+                ? []
+                : $courtConflicts->upcoming($this->clubId($request), $start, $end, true),
         ]);
     }
 }

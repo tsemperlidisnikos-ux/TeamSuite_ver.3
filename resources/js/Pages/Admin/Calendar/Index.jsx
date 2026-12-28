@@ -1,3 +1,4 @@
+import CourtConflictBanner from '@/Components/CourtConflictBanner';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { Head, Link, router } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
@@ -142,6 +143,7 @@ export default function Index({
     next,
     stats,
     canManage = true,
+    courtConflicts = [],
 }) {
     const [view, setView] = useState('month');
     const [kindFilter, setKindFilter] = useState('');
@@ -300,6 +302,8 @@ export default function Index({
     return (
         <AdminLayout title="Ημερολόγιο">
             <Head title="Ημερολόγιο" />
+
+            {canManage ? <CourtConflictBanner conflicts={courtConflicts} /> : null}
 
             <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
                 <div>

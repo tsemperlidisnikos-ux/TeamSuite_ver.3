@@ -6,6 +6,7 @@ use App\Models\AcademyClass;
 use App\Models\Facility;
 use App\Models\Sport;
 use App\Models\Training;
+use App\Services\Facilities\CourtConflictService;
 use App\Services\Trainings\MissingAttendanceTrainings;
 use App\Support\CoachClassScope;
 use App\Support\FamilyRoleAccess;
@@ -27,6 +28,7 @@ class TrainingController extends ClubResourceController
 
     public function __construct(
         private readonly MissingAttendanceTrainings $missingAttendance,
+        private readonly CourtConflictService $courtConflicts,
     ) {}
 
     protected function resourceKey(): string
@@ -109,6 +111,9 @@ class TrainingController extends ClubResourceController
                 ->orderBy('name')
                 ->get(['id', 'name']),
             'canManage' => $canManage,
+            'courtConflicts' => $canManage
+                ? $this->courtConflicts->upcoming($clubId, now()->startOfDay(), now()->addDays(60)->endOfDay())
+                : [],
         ]);
     }
 
@@ -171,6 +176,7 @@ class TrainingController extends ClubResourceController
         FamilyRoleAccess::denyWrites($request);
 
         $payload = $this->validatedTraining($request);
+        $this->assertTrainingPayloadAvailable($request, $payload);
         $this->clubResourceStore($request, Training::class, $payload);
         $this->syncClassAttendance($request, $payload);
 
@@ -183,11 +189,12 @@ class TrainingController extends ClubResourceController
         FamilyRoleAccess::denyWrites($request);
 
         $payload = $this->validatedTraining($request, false);
+        $record = $this->clubQuery(Training::class, $request)->findOrFail($id);
         if (isset($payload['meta'])) {
-            $record = $this->clubQuery(Training::class, $request)->findOrFail($id);
             $existing = is_array($record->meta) ? $record->meta : [];
             $payload['meta'] = array_merge($existing, $payload['meta']);
         }
+        $this->assertTrainingPayloadAvailable($request, $payload, $record);
         $this->clubResourceUpdate($request, Training::class, $id, $payload);
         $this->syncClassAttendance($request, $payload);
 
@@ -241,6 +248,27 @@ class TrainingController extends ClubResourceController
         $trainings = $this->clubQuery(Training::class, $request)
             ->whereIn('id', $data['ids'])
             ->get();
+
+        foreach ($trainings as $training) {
+            $preview = $training->replicate();
+            $preview->id = $training->id;
+            if (! empty($data['status'])) {
+                $preview->status = $data['status'];
+            }
+            if (! empty($data['start_time']) && $preview->starts_at) {
+                $preview->starts_at = Carbon::parse($preview->starts_at->toDateString().' '.$data['start_time']);
+            }
+            if (! empty($data['end_time']) && $preview->starts_at) {
+                $preview->ends_at = Carbon::parse($preview->starts_at->toDateString().' '.$data['end_time']);
+            }
+            if (array_key_exists('location', $data) && $data['location'] !== null && $data['location'] !== '') {
+                $preview->title = $data['location'];
+            }
+            if (! empty($data['facility_id'])) {
+                $preview->facility_id = $data['facility_id'];
+            }
+            $this->assertTrainingModelAvailable($request, $preview, $training->id);
+        }
 
         $updated = 0;
         foreach ($trainings as $training) {
@@ -323,6 +351,7 @@ class TrainingController extends ClubResourceController
         $defaultEnd = $data['ends_time'] ?? null;
         $weekdayTimes = is_array($data['weekday_times'] ?? null) ? $data['weekday_times'] : [];
 
+        $planned = [];
         $cursor = $startDate->copy();
         while ($cursor->lte($endDate)) {
             if (in_array($cursor->dayOfWeek, $weekdays, true)) {
@@ -346,27 +375,38 @@ class TrainingController extends ClubResourceController
                     ->exists();
 
                 if (! $exists) {
-                    Training::query()->withoutGlobalScopes()->create([
-                        'id' => (string) Str::uuid(),
-                        'club_id' => $clubId,
-                        'academy_class_id' => $data['academy_class_id'] ?? null,
-                        'facility_id' => $data['facility_id'] ?? null,
-                        'title' => $location ?: 'Προπόνηση',
-                        'starts_at' => $startsAt,
-                        'ends_at' => $endsAt,
-                        'notes' => $data['notes'] ?? null,
-                        'status' => 'scheduled',
-                        'meta' => [
-                            'sport' => $data['sport'] ?? null,
-                            'attendance_required' => array_key_exists('attendance_required', $data)
-                                ? (bool) $data['attendance_required']
-                                : true,
-                        ],
-                    ]);
-                    $created++;
+                    $this->courtConflicts->assertTrainingAvailable(
+                        $clubId,
+                        $data['facility_id'] ?? null,
+                        $location ?: $title,
+                        $startsAt,
+                        $endsAt,
+                    );
+                    $planned[] = [$location, $startsAt, $endsAt];
                 }
             }
             $cursor->addDay();
+        }
+
+        foreach ($planned as [$location, $startsAt, $endsAt]) {
+            Training::query()->withoutGlobalScopes()->create([
+                'id' => (string) Str::uuid(),
+                'club_id' => $clubId,
+                'academy_class_id' => $data['academy_class_id'] ?? null,
+                'facility_id' => $data['facility_id'] ?? null,
+                'title' => $location ?: 'Προπόνηση',
+                'starts_at' => $startsAt,
+                'ends_at' => $endsAt,
+                'notes' => $data['notes'] ?? null,
+                'status' => 'scheduled',
+                'meta' => [
+                    'sport' => $data['sport'] ?? null,
+                    'attendance_required' => array_key_exists('attendance_required', $data)
+                        ? (bool) $data['attendance_required']
+                        : true,
+                ],
+            ]);
+            $created++;
         }
 
         return back()->with('success', "Δημιουργήθηκαν {$created} επαναλαμβανόμενες προπονήσεις.");
@@ -442,6 +482,76 @@ class TrainingController extends ClubResourceController
         }
 
         return $payload;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function assertTrainingPayloadAvailable(Request $request, array $payload, ?Training $existing = null): void
+    {
+        $startsAt = $payload['starts_at'] ?? $existing?->starts_at;
+        if ($startsAt === null) {
+            return;
+        }
+
+        $training = $existing?->replicate() ?? new Training;
+        if ($existing) {
+            $training->id = $existing->id;
+        }
+        $training->fill($payload);
+        if (! isset($payload['starts_at']) && $existing?->starts_at) {
+            $training->starts_at = $existing->starts_at;
+        }
+        if (! array_key_exists('ends_at', $payload) && $existing?->ends_at) {
+            $training->ends_at = $existing->ends_at;
+        }
+        if (! array_key_exists('facility_id', $payload) && $existing) {
+            $training->facility_id = $existing->facility_id;
+        }
+        if (! array_key_exists('title', $payload) && $existing) {
+            $training->title = $existing->title;
+        }
+        if (! array_key_exists('meta', $payload) && $existing) {
+            $training->meta = $existing->meta;
+        }
+        if (! array_key_exists('status', $payload) && $existing) {
+            $training->status = $existing->status;
+        }
+        if (! array_key_exists('notes', $payload) && $existing) {
+            $training->notes = $existing->notes;
+        }
+
+        $this->assertTrainingModelAvailable($request, $training, $existing?->id);
+    }
+
+    private function assertTrainingModelAvailable(Request $request, Training $training, ?string $ignoreTrainingId = null): void
+    {
+        if (! $training->starts_at) {
+            return;
+        }
+
+        $meta = is_array($training->meta) ? $training->meta : [];
+        $facilityName = null;
+        if (is_string($training->facility_id) && $training->facility_id !== '') {
+            $facilityName = Facility::query()->withoutGlobalScopes()
+                ->where('club_id', $this->clubId($request))
+                ->whereKey($training->facility_id)
+                ->value('name');
+        }
+        $location = Training::locationLabel($training->title, $meta, is_string($facilityName) ? $facilityName : null);
+        if ($location === '—') {
+            $location = trim((string) $training->notes) ?: null;
+        }
+
+        $this->courtConflicts->assertTrainingAvailable(
+            $this->clubId($request),
+            $training->facility_id,
+            $location === '—' ? null : $location,
+            Carbon::parse($training->starts_at),
+            $training->ends_at ? Carbon::parse($training->ends_at) : null,
+            $ignoreTrainingId,
+            (string) ($training->status ?: 'scheduled'),
+        );
     }
 
     /**

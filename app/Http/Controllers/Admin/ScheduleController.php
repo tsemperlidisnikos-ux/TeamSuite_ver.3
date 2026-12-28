@@ -8,6 +8,7 @@ use App\Models\ScheduleSlot;
 use App\Models\Sport;
 use App\Models\SportMatch;
 use App\Models\Training;
+use App\Services\Facilities\CourtConflictService;
 use App\Support\CoachClassScope;
 use App\Support\FamilyRoleAccess;
 use Carbon\Carbon;
@@ -18,6 +19,10 @@ use Inertia\Response;
 
 class ScheduleController extends ClubResourceController
 {
+    public function __construct(
+        private readonly CourtConflictService $courtConflicts,
+    ) {}
+
     protected function resourceKey(): string
     {
         return 'schedule';
@@ -137,6 +142,9 @@ class ScheduleController extends ClubResourceController
             })->values(),
             'weekStart' => $monday->toDateString(),
             'familyReadOnly' => FamilyRoleAccess::isFamily($request),
+            'courtConflicts' => FamilyRoleAccess::isFamily($request)
+                ? []
+                : $this->courtConflicts->upcoming($clubId, $monday->copy()->startOfDay(), $sunday->copy()->endOfDay()),
         ]);
     }
 
@@ -145,6 +153,14 @@ class ScheduleController extends ClubResourceController
         FamilyRoleAccess::denyWrites($request);
 
         $payload = $this->validatedSlot($request);
+        $this->courtConflicts->assertScheduleSlotAvailable(
+            $this->clubId($request),
+            $payload['facility_id'] ?? null,
+            is_array($payload['meta'] ?? null) ? ($payload['meta']['location'] ?? $payload['title'] ?? null) : ($payload['title'] ?? null),
+            (int) ($payload['weekday'] ?? 1),
+            (string) ($payload['starts_at'] ?? '18:00'),
+            (string) ($payload['ends_at'] ?? '19:30'),
+        );
         $this->clubResourceStore($request, ScheduleSlot::class, $payload);
 
         return $this->redirectToIndex('admin.schedule', 'Η ώρα προστέθηκε στο πρόγραμμα.');
@@ -155,12 +171,21 @@ class ScheduleController extends ClubResourceController
         FamilyRoleAccess::denyWrites($request);
 
         $payload = $this->validatedSlot($request);
+        $this->courtConflicts->assertScheduleSlotAvailable(
+            $this->clubId($request),
+            $payload['facility_id'] ?? null,
+            is_array($payload['meta'] ?? null) ? ($payload['meta']['location'] ?? $payload['title'] ?? null) : ($payload['title'] ?? null),
+            (int) ($payload['weekday'] ?? 1),
+            (string) ($payload['starts_at'] ?? '18:00'),
+            (string) ($payload['ends_at'] ?? '19:30'),
+            $id,
+        );
         $this->clubResourceUpdate($request, ScheduleSlot::class, $id, $payload);
 
         return $this->redirectToIndex('admin.schedule', 'Η ώρα ενημερώθηκε.');
     }
 
-    public function generateTrainings(Request $request): RedirectResponse
+    public function generateTrainings(Request $request, CourtConflictService $courtConflicts): RedirectResponse
     {
         FamilyRoleAccess::denyWrites($request);
 
@@ -176,9 +201,13 @@ class ScheduleController extends ClubResourceController
         $clubId = $this->clubId($request);
 
         $slots = $this->clubQuery(ScheduleSlot::class, $request)
-            ->get(['id', 'academy_class_id', 'facility_id', 'weekday', 'starts_at', 'ends_at', 'title']);
+            ->get(['id', 'academy_class_id', 'facility_id', 'weekday', 'starts_at', 'ends_at', 'title', 'meta']);
+        $facilityNames = Facility::query()->withoutGlobalScopes()
+            ->where('club_id', $clubId)
+            ->pluck('name', 'id');
 
         $created = 0;
+        $skipped = 0;
 
         for ($i = 0; $i < $days; $i++) {
             $day = $from->copy()->addDays($i);
@@ -210,6 +239,22 @@ class ScheduleController extends ClubResourceController
                     continue;
                 }
 
+                $slotMeta = is_array($slot->meta) ? $slot->meta : [];
+                $location = $slot->facility_id
+                    ? ($facilityNames[$slot->facility_id] ?? $title)
+                    : ($slotMeta['location'] ?? $title);
+                if ($courtConflicts->trainingWouldConflict(
+                    $clubId,
+                    $slot->facility_id,
+                    is_string($location) ? $location : $title,
+                    $startsAt,
+                    $endsAt,
+                )) {
+                    $skipped++;
+
+                    continue;
+                }
+
                 Training::query()->withoutGlobalScopes()->create([
                     'id' => (string) Str::uuid(),
                     'club_id' => $clubId,
@@ -224,9 +269,14 @@ class ScheduleController extends ClubResourceController
             }
         }
 
+        $message = "Δημιουργήθηκαν {$created} προπονήσεις από το πρόγραμμα.";
+        if ($skipped > 0) {
+            $message .= " Παραλείφθηκαν {$skipped} λόγω σύγκρουσης με ενοικίαση.";
+        }
+
         return redirect()
             ->route('admin.trainings.index')
-            ->with('success', "Δημιουργήθηκαν {$created} προπονήσεις από το πρόγραμμα.");
+            ->with('success', $message);
     }
 
     /**

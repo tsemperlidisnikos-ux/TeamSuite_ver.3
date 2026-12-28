@@ -1,3 +1,4 @@
+import CourtConflictBanner from '@/Components/CourtConflictBanner';
 import Modal from '@/Components/Modal';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
@@ -45,8 +46,9 @@ export default function Index({
     missingAttendanceCount = 0,
     filters = {},
     canManage = true,
+    courtConflicts = [],
 }) {
-    const flash = usePage().props.flash;
+    const { flash, errors } = usePage().props;
     const rows = items?.data ?? [];
     const [selected, setSelected] = useState([]);
     const [formOpen, setFormOpen] = useState(false);
@@ -147,6 +149,17 @@ export default function Index({
                     {flash.success}
                 </div>
             )}
+            {errors && Object.keys(errors).length > 0 ? (
+                <div className="mb-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
+                    {Object.values(errors).flat().join(' ')}
+                </div>
+            ) : null}
+            {canManage ? (
+                <CourtConflictBanner
+                    conflicts={courtConflicts}
+                    href={route('admin.calendar.index')}
+                />
+            ) : null}
 
             <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -367,6 +380,9 @@ export default function Index({
                         Σημειώσεις
                         <textarea className={`mt-1 ${field}`} value={form.data.notes} onChange={(e) => form.setData('notes', e.target.value)} />
                     </label>
+                    {form.errors.facility_id ? (
+                        <p className="sm:col-span-2 text-sm text-rose-700">{form.errors.facility_id}</p>
+                    ) : null}
                     <div className="sm:col-span-2 flex justify-end gap-2">
                         <button type="button" className={btnSecondary} onClick={() => setFormOpen(false)}>
                             Άκυρο
@@ -532,6 +548,9 @@ export default function Index({
                         Σημειώσεις
                         <textarea className={`mt-1 ${field}`} value={recurring.data.notes} onChange={(e) => recurring.setData('notes', e.target.value)} />
                     </label>
+                    {recurring.errors.facility_id ? (
+                        <p className="sm:col-span-2 text-sm text-rose-700">{recurring.errors.facility_id}</p>
+                    ) : null}
                     <div className="sm:col-span-2 flex justify-end gap-2">
                         <button type="button" className={btnSecondary} onClick={() => setRecurringOpen(false)}>
                             Άκυρο
@@ -582,6 +601,9 @@ export default function Index({
                             ))}
                         </select>
                     </label>
+                    {bulk.errors.facility_id ? (
+                        <p className="text-sm text-rose-700">{bulk.errors.facility_id}</p>
+                    ) : null}
                     <div className="flex justify-end gap-2">
                         <button type="button" className={btnSecondary} onClick={() => setBulkOpen(false)}>
                             Άκυρο

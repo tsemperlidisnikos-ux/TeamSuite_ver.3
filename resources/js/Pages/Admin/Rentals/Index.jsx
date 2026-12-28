@@ -1,3 +1,4 @@
+import CourtConflictBanner from '@/Components/CourtConflictBanner';
 import { recordActivityView } from '@/lib/recordActivityView';
 import AdminLayout from '@/Layouts/AdminLayout';
 import {
@@ -326,6 +327,7 @@ export default function Index({
     publicAppUrl = 'https://teamsuite.me',
     occupancy = {},
     familyReadOnly = false,
+    courtConflicts = [],
 }) {
     const { currentClub, flash, errors } = usePage().props;
     const initialTab = familyReadOnly
@@ -670,6 +672,12 @@ export default function Index({
                 <div className="mb-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
                     {Object.values(errors).flat().join(' ')}
                 </div>
+            ) : null}
+            {!familyReadOnly ? (
+                <CourtConflictBanner
+                    conflicts={courtConflicts}
+                    href={route('admin.calendar.index')}
+                />
             ) : null}
 
             <div className="mb-4">

@@ -7,8 +7,10 @@ use App\Models\Club;
 use App\Models\Facility;
 use App\Models\RentalBooking;
 use App\Models\RentalSetting;
+use App\Services\Facilities\CourtConflictService;
 use App\Support\ClubPublicMedia;
 use App\Support\RentalFacilityIdMap;
+use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -109,7 +111,7 @@ class RentController extends Controller
         ]);
     }
 
-    public function store(Request $request, string $slug): RedirectResponse
+    public function store(Request $request, string $slug, CourtConflictService $courtConflicts): RedirectResponse
     {
         $club = Club::query()->where('slug', $slug)->where('is_active', true)->firstOrFail();
         $clubSettings = $club->settings()->first();
@@ -138,6 +140,20 @@ class RentController extends Controller
         $name = trim((string) ($data['customer_name'] ?? ''));
         if ($name === '') {
             $name = trim(($data['customer_last_name'] ?? '').' '.($data['customer_first_name'] ?? ''));
+        }
+
+        $startsAt = Carbon::parse($data['starts_at']);
+        $endsAt = ! empty($data['ends_at'])
+            ? Carbon::parse($data['ends_at'])
+            : $startsAt->copy()->addHour();
+        $facilityId = $data['facility_id'] ?? null;
+        if (is_string($facilityId) && $facilityId !== '') {
+            $ownsFacility = Facility::query()->withoutGlobalScopes()
+                ->where('club_id', $club->id)
+                ->whereKey($facilityId)
+                ->exists();
+            abort_unless($ownsFacility, 422, 'Το γήπεδο δεν ανήκει σε αυτόν τον σύλλογο.');
+            $courtConflicts->assertRentalAvailable($club->id, $facilityId, $startsAt, $endsAt, null, true);
         }
 
         RentalBooking::query()->withoutGlobalScopes()->create([
