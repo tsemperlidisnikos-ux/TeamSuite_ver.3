@@ -1,5 +1,5 @@
 import PlatformLayout from '@/Layouts/PlatformLayout';
-import { Head, useForm } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 
 export default function LicensePackages({ packages }) {
     const form = useForm({ name: '', athlete_cap: 500 });
@@ -36,8 +36,24 @@ export default function LicensePackages({ packages }) {
             </form>
             <ul className="space-y-2 text-sm">
                 {packages.map((p) => (
-                    <li key={p.id} className="rounded border border-ts-border px-3 py-2">
-                        {p.name} — όριο {p.athlete_cap}
+                    <li
+                        key={p.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded border border-ts-border px-3 py-2"
+                    >
+                        <span>
+                            {p.name} — όριο {p.athlete_cap}
+                        </span>
+                        <button
+                            type="button"
+                            className="rounded border border-rose-200 px-2 py-1 text-xs text-rose-600"
+                            onClick={() => {
+                                if (confirm('Διαγραφή πακέτου;')) {
+                                    router.delete(route('platform.license-packages.destroy', p.id));
+                                }
+                            }}
+                        >
+                            Διαγραφή
+                        </button>
                     </li>
                 ))}
             </ul>

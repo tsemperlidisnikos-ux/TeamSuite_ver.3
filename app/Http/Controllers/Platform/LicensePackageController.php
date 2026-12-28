@@ -36,4 +36,18 @@ class LicensePackageController extends Controller
 
         return back()->with('success', 'Το πακέτο δημιουργήθηκε.');
     }
+
+    public function destroy(Request $request, string $id): RedirectResponse
+    {
+        abort_unless($request->user()?->is_platform_admin, 403);
+
+        $package = LicensePackage::query()->findOrFail($id);
+        if ($package->clubs()->exists()) {
+            return back()->with('error', 'Το πακέτο χρησιμοποιείται από σύλλογο και δεν μπορεί να διαγραφεί.');
+        }
+
+        $package->delete();
+
+        return back()->with('success', 'Το πακέτο διαγράφηκε.');
+    }
 }

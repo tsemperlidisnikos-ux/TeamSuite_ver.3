@@ -243,6 +243,7 @@ class ClubActivityPageCatalog
         'admin.support-chat.reply' => 'Έστειλε μήνυμα στην πλατφόρμα',
         'admin.support-chat.close' => 'Έκλεισε συνομιλία με την πλατφόρμα',
         'platform.license-packages.store' => 'Πρόσθεσε πακέτο άδειας',
+        'platform.license-packages.destroy' => 'Διέγραψε πακέτο άδειας',
         'platform.hosting.update' => 'Ενημέρωσε κόστος hosting',
         'platform.backup.run' => 'Έτρεξε αντίγραφο πλατφόρμας',
         'platform.backup.schedule' => 'Αποθήκευσε πρόγραμμα αντιγράφων πλατφόρμας',

@@ -379,6 +379,7 @@ Route::middleware(['auth', 'verified', 'platform', 'club.activity'])->prefix('pl
     Route::get('/activity/daily', [ClubActivityLogController::class, 'downloadDaily'])->name('activity.daily');
     Route::get('/license-packages', [LicensePackageController::class, 'index'])->name('license-packages.index');
     Route::post('/license-packages', [LicensePackageController::class, 'store'])->name('license-packages.store');
+    Route::delete('/license-packages/{id}', [LicensePackageController::class, 'destroy'])->name('license-packages.destroy');
 });
 
 Route::middleware(['auth', 'club.activity'])->group(function () {
