@@ -6,6 +6,8 @@ use App\Models\AthleteDocument;
 use App\Models\RegistrationApplication;
 use App\Models\WarehouseProduct;
 use App\Services\Backup\ClubBackupProgress;
+use App\Services\Backup\GoogleDriveBackupService;
+use App\Services\Backup\PlatformBackupRun;
 use App\Services\Platform\PlatformChatService;
 use App\Services\Platform\PlatformConfigService;
 use App\Support\FamilyRoleAccess;
@@ -132,6 +134,9 @@ class HandleInertiaRequests extends Middleware
             'platformChatUnread' => $user?->is_platform_admin
                 ? app(PlatformChatService::class)->unreadCountForPlatform($user)
                 : 0,
+            'platformBackupAlert' => $user?->is_platform_admin
+                ? $this->platformBackupAlert()
+                : null,
             'flash' => [
                 'backup_dry_run' => fn () => $request->session()->get('backup_dry_run'),
                 'success' => fn () => $request->session()->get('success'),
@@ -139,5 +144,29 @@ class HandleInertiaRequests extends Middleware
                 'provisioned' => fn () => $request->session()->get('provisioned'),
             ],
         ];
+    }
+
+    /**
+     * @return array{message: string, href: string}|null
+     */
+    private function platformBackupAlert(): ?array
+    {
+        $driveError = app(GoogleDriveBackupService::class)->publicStatus()['lastError'] ?? null;
+        if (is_string($driveError) && $driveError !== '') {
+            return [
+                'message' => 'Google Drive: '.$driveError,
+                'href' => route('platform.dashboard').'?tab=backup&item=gdrive',
+            ];
+        }
+
+        $run = app(PlatformBackupRun::class)->current();
+        if (($run['status'] ?? '') === 'failed' && is_string($run['message'] ?? null)) {
+            return [
+                'message' => $run['message'],
+                'href' => route('platform.dashboard').'?tab=backup&item=schedule',
+            ];
+        }
+
+        return null;
     }
 }

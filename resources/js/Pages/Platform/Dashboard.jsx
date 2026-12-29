@@ -4,6 +4,18 @@ import { recordActivityView } from '@/lib/recordActivityView';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 
+function formatBackupTime(value) {
+    if (!value) {
+        return '';
+    }
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+        return value;
+    }
+
+    return date.toLocaleString('el-GR', { timeZone: 'Europe/Athens' });
+}
+
 const TABS = [
     { id: 'platform', label: 'Πλατφόρμα' },
     { id: 'club', label: 'Σύλλογος' },
@@ -218,6 +230,7 @@ export default function Dashboard({
     googleDriveOauthConfigured = false,
 }) {
     const page = usePage();
+    const backupRun = platformConfig?.backupRun || null;
     const initial = initialNav(page.url);
     const [tab, setTab] = useState(initial.tab);
     const [categoryId, setCategoryId] = useState(initial.categoryId);
@@ -278,6 +291,18 @@ export default function Dashboard({
         });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [platformConfig]);
+
+    useEffect(() => {
+        if (backupRun?.status !== 'running') {
+            return undefined;
+        }
+
+        const timer = window.setInterval(() => {
+            router.reload({ only: ['platformConfig', 'platformBackupAlert'], preserveScroll: true });
+        }, 4000);
+
+        return () => window.clearInterval(timer);
+    }, [backupRun?.status]);
 
     useEffect(() => {
         setDiagLive(diagnosticCounts);
@@ -1188,6 +1213,10 @@ export default function Dashboard({
                                             </code>
                                         </p>
                                     ) : null}
+                                    <p className="text-xs text-ts-muted">
+                                        Στην οθόνη της Google τσεκάρετε την πρόσβαση στο Google Drive.
+                                        Αν μείνει μόνο το email, η σύνδεση δεν αποθηκεύεται.
+                                    </p>
                                     <div className="flex flex-wrap gap-2">
                                         {googleDriveOauthConfigured &&
                                         !platformConfig?.googleDriveBackup?.connected ? (
@@ -1338,6 +1367,29 @@ export default function Dashboard({
                                     είναι ώρα Ελλάδας και ελέγχεται κάθε λεπτό. Το Google Drive
                                     ανεβάζει το αντίγραφο μόνο αν το ανέβασμα είναι ενεργό.
                                 </p>
+                                {backupRun?.message ? (
+                                    <div
+                                        className={`mb-4 rounded-md border px-3 py-2 text-sm ${
+                                            backupRun.status === 'failed'
+                                                ? 'border-rose-200 bg-rose-50 text-rose-800'
+                                                : backupRun.status === 'completed'
+                                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                                                  : 'border-ts-border bg-ts-surface-2 text-ts-fg'
+                                        }`}
+                                    >
+                                        <p>{backupRun.message}</p>
+                                        {backupRun.status === 'running' && backupRun.startedAt ? (
+                                            <p className="mt-1 text-xs">
+                                                Ξεκίνησε: {formatBackupTime(backupRun.startedAt)}
+                                            </p>
+                                        ) : null}
+                                        {backupRun.finishedAt ? (
+                                            <p className="mt-1 text-xs">
+                                                Ολοκληρώθηκε: {formatBackupTime(backupRun.finishedAt)}
+                                            </p>
+                                        ) : null}
+                                    </div>
+                                ) : null}
                                 {['fullApp', 'perClub'].map((key) => {
                                     const rule =
                                         scheduleForm.data.backupSchedules?.[key] || defaultBackupRule;
@@ -1468,7 +1520,7 @@ export default function Dashboard({
                                         className="rounded-lg border border-ts-border bg-ts-surface px-4 py-2 text-sm font-medium text-ts-fg-soft hover:bg-ts-hover"
                                         onClick={runBackupNow}
                                     >
-                                        Εκτέλεση τώρα (ουρά)
+                                        Εκτέλεση τώρα
                                     </button>
                                 </div>
                             </Panel>

@@ -14,7 +14,7 @@ export default function PlatformLayout({
     activeNav = 'manage',
     wide = false,
 }) {
-    const { auth, flash, platformChatUnread } = usePage().props;
+    const { auth, flash, platformChatUnread, platformBackupAlert } = usePage().props;
     const chatUnread = Number(platformChatUnread || 0);
     const shell = wide ? 'mx-auto w-full max-w-[1600px] px-3 py-4 lg:px-6' : 'mx-auto max-w-7xl px-4 py-6 lg:px-8';
     const nav = [
@@ -81,6 +81,16 @@ export default function PlatformLayout({
                         {flash.error}
                     </div>
                 )}
+                {platformBackupAlert?.message ? (
+                    <div className="mb-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800">
+                        {platformBackupAlert.message}{' '}
+                        {platformBackupAlert.href ? (
+                            <Link href={platformBackupAlert.href} className="font-medium underline">
+                                Άνοιγμα
+                            </Link>
+                        ) : null}
+                    </div>
+                ) : null}
                 {children}
             </main>
         </div>

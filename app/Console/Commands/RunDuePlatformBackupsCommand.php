@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Jobs\ClubBackupJob;
 use App\Jobs\FullAppBackupJob;
 use App\Services\Backup\BackupRetentionService;
+use App\Services\Backup\PlatformBackupRun;
 use App\Services\Backup\PlatformBackupScheduleService;
 use App\Services\Platform\PlatformConfigService;
 use Illuminate\Console\Attributes\Description;
@@ -19,6 +20,7 @@ class RunDuePlatformBackupsCommand extends Command
         PlatformBackupScheduleService $schedules,
         PlatformConfigService $config,
         BackupRetentionService $retention,
+        PlatformBackupRun $backupRun,
     ): int {
         $backupSchedules = $config->get()['backupSchedules'] ?? $config->defaultBackupSchedules();
 
@@ -29,6 +31,7 @@ class RunDuePlatformBackupsCommand extends Command
 
             if ($key === 'perClub') {
                 $clubIds = is_array($backupSchedules['clubIds'] ?? null) ? $backupSchedules['clubIds'] : [];
+                $backupRun->start($keepDrive);
                 ClubBackupJob::dispatch(
                     clubIds: $clubIds === [] ? null : array_values($clubIds),
                     uploadToDrive: $keepDrive,

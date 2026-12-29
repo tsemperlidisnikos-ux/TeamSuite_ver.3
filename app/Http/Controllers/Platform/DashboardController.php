@@ -8,6 +8,7 @@ use App\Models\Club;
 use App\Models\LicensePackage;
 use App\Models\PlatformWaitlist;
 use App\Services\Backup\GoogleDriveBackupService;
+use App\Services\Backup\PlatformBackupRun;
 use App\Services\Hosting\HostingCostService;
 use App\Services\Platform\PlatformConfigService;
 use App\Support\Navigation;
@@ -22,6 +23,7 @@ class DashboardController extends Controller
         PlatformConfigService $config,
         HostingCostService $hosting,
         GoogleDriveBackupService $drive,
+        PlatformBackupRun $backupRun,
     ): Response {
         abort_unless($request->user()?->is_platform_admin, 403);
 
@@ -51,7 +53,7 @@ class DashboardController extends Controller
             'activePreview' => $activePreview
                 ? ['id' => $activePreview['id'], 'name' => $activePreview['name']]
                 : null,
-            'platformConfig' => $this->configForInertia($config->get(), $drive),
+            'platformConfig' => $this->configForInertia($config->get(), $drive, $backupRun),
             'hostingCost' => $hosting->snapshot(),
             'loginHistory' => LoginActivityController::mappedRows(),
             'diagnosticCounts' => $backupController->diagnosticCounts(),
@@ -69,7 +71,7 @@ class DashboardController extends Controller
      * @param  array<string, mixed>  $config
      * @return array<string, mixed>
      */
-    private function configForInertia(array $config, GoogleDriveBackupService $drive): array
+    private function configForInertia(array $config, GoogleDriveBackupService $drive, PlatformBackupRun $backupRun): array
     {
         if (isset($config['hostingBilling']) && is_array($config['hostingBilling'])) {
             $token = (string) ($config['hostingBilling']['hetzner_api_token'] ?? '');
@@ -77,6 +79,7 @@ class DashboardController extends Controller
         }
 
         $config['googleDriveBackup'] = $drive->publicStatus();
+        $config['backupRun'] = $backupRun->current();
 
         return $config;
     }

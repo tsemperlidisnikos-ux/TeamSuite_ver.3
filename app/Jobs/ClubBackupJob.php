@@ -7,6 +7,7 @@ use App\Models\ClubBackup;
 use App\Services\Backup\BackupRetentionService;
 use App\Services\Backup\ClubBackupProgress;
 use App\Services\Backup\GoogleDriveBackupService;
+use App\Services\Backup\PlatformBackupRun;
 use App\Services\Backup\TeamSuiteClubExporter;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -37,8 +38,13 @@ class ClubBackupJob implements ShouldQueue
         BackupRetentionService $retention,
     ): void {
         $progress->startAll();
+        $run = app(PlatformBackupRun::class);
+        if (($run->current()['status'] ?? '') !== 'running') {
+            $run->start($this->uploadToDrive && $this->requireDriveUpload);
+        }
         $uploaded = [];
         $driveError = null;
+        $clubCount = 0;
 
         try {
             $clubs = Club::query()->where('is_active', true);
@@ -46,7 +52,7 @@ class ClubBackupJob implements ShouldQueue
                 $clubs->whereIn('id', $this->clubIds);
             }
 
-            $clubs->each(function (Club $club) use ($exporter, $drive, &$uploaded, &$driveError) {
+            $clubs->each(function (Club $club) use ($exporter, $drive, &$uploaded, &$driveError, &$clubCount) {
                 try {
                     $payload = $exporter->export($club);
                     $json = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
@@ -69,6 +75,7 @@ class ClubBackupJob implements ShouldQueue
                             'transactions' => count($payload['appData']['transactions'] ?? []),
                         ],
                     ]);
+                    $clubCount++;
 
                     $uploadedThisClub = false;
                     if ($this->uploadToDrive && $drive->shouldUploadClub((string) $club->id) && is_string($json) && $json !== '') {
@@ -113,6 +120,16 @@ class ClubBackupJob implements ShouldQueue
             }
 
             $retention->prune();
+            $run->finish(
+                $driveError === null || ! $this->uploadToDrive,
+                $driveError,
+                $clubCount,
+                count($uploaded),
+            );
+        } catch (\Throwable $e) {
+            $run->finish(false, $e->getMessage(), $clubCount, count($uploaded));
+
+            throw $e;
         } finally {
             $progress->finishAll();
         }
@@ -121,5 +138,11 @@ class ClubBackupJob implements ShouldQueue
     public function failed(?\Throwable $exception): void
     {
         app(ClubBackupProgress::class)->finishAll();
+        app(PlatformBackupRun::class)->finish(
+            false,
+            $exception?->getMessage() ?: 'Το backup συλλόγων απέτυχε.',
+            0,
+            0,
+        );
     }
 }

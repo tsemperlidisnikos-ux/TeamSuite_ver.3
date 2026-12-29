@@ -50,6 +50,52 @@ class PlatformConfigService
             ],
             'backupSchedules' => $this->defaultBackupSchedules(),
             'googleDriveBackup' => $this->defaultGoogleDriveBackup(),
+            'backupRun' => $this->defaultBackupRun(),
+        ];
+    }
+
+    /**
+     * @return array{status: string, startedAt: ?string, finishedAt: ?string, clubCount: int, driveUploaded: int, driveRequired: bool, error: ?string}
+     */
+    public function defaultBackupRun(): array
+    {
+        return [
+            'status' => 'idle',
+            'startedAt' => null,
+            'finishedAt' => null,
+            'clubCount' => 0,
+            'driveUploaded' => 0,
+            'driveRequired' => false,
+            'error' => null,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $stored
+     * @return array{status: string, startedAt: ?string, finishedAt: ?string, clubCount: int, driveUploaded: int, driveRequired: bool, error: ?string}
+     */
+    public function sanitizeBackupRun(?array $stored): array
+    {
+        $base = $this->defaultBackupRun();
+        if (! is_array($stored)) {
+            return $base;
+        }
+
+        $status = in_array($stored['status'] ?? '', ['idle', 'running', 'completed', 'failed'], true)
+            ? (string) $stored['status']
+            : 'idle';
+        $error = isset($stored['error']) && is_string($stored['error']) && trim($stored['error']) !== ''
+            ? $stored['error']
+            : null;
+
+        return [
+            'status' => $status,
+            'startedAt' => isset($stored['startedAt']) && is_string($stored['startedAt']) ? $stored['startedAt'] : null,
+            'finishedAt' => isset($stored['finishedAt']) && is_string($stored['finishedAt']) ? $stored['finishedAt'] : null,
+            'clubCount' => max(0, (int) ($stored['clubCount'] ?? 0)),
+            'driveUploaded' => max(0, (int) ($stored['driveUploaded'] ?? 0)),
+            'driveRequired' => (bool) ($stored['driveRequired'] ?? false),
+            'error' => $error,
         ];
     }
 
@@ -306,6 +352,9 @@ class PlatformConfigService
         $config['googleDriveBackup'] = $this->sanitizeGoogleDriveBackup(
             is_array($stored['googleDriveBackup'] ?? null) ? $stored['googleDriveBackup'] : null,
         );
+        $config['backupRun'] = $this->sanitizeBackupRun(
+            is_array($stored['backupRun'] ?? null) ? $stored['backupRun'] : null,
+        );
 
         return $config;
     }
@@ -424,6 +473,12 @@ class PlatformConfigService
                 $drivePatch,
             );
             $next['googleDriveBackup'] = $this->sanitizeGoogleDriveBackup($mergedDrive);
+        }
+
+        if (array_key_exists('backupRun', $patch)) {
+            $next['backupRun'] = $this->sanitizeBackupRun(
+                is_array($patch['backupRun']) ? $patch['backupRun'] : null,
+            );
         }
 
         PlatformSetting::query()->updateOrCreate(

@@ -20,6 +20,10 @@ class GoogleDriveBackupService
 {
     public const ROOT_FOLDER_NAME = 'TeamSuite-Backups';
 
+    public const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+
+    public const MISSING_DRIVE_SCOPE_MESSAGE = 'Η Google δεν έδωσε άδεια για το Drive. Συνδεθείτε ξανά και τσεκάρετε το κουτάκι του Google Drive.';
+
     private const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email';
 
     public function __construct(
@@ -77,7 +81,7 @@ class GoogleDriveBackupService
                 ? $drive['lastUploadAt']
                 : null,
             'lastError' => isset($drive['lastError']) && is_string($drive['lastError'])
-                ? $drive['lastError']
+                ? $this->friendlyError($drive['lastError'])
                 : null,
             'lastClubs' => array_values($drive['lastClubs'] ?? []),
             'redirectUri' => $this->redirectUri(),
@@ -126,6 +130,10 @@ class GoogleDriveBackupService
         }
 
         $tokens = $this->exchangeCode($code);
+        if (! $this->scopeIncludesDrive($this->grantedScope($tokens))) {
+            throw new RuntimeException(self::MISSING_DRIVE_SCOPE_MESSAGE);
+        }
+
         $refresh = (string) ($tokens['refresh_token'] ?? '');
         if ($refresh === '') {
             $refresh = $this->refreshToken();
@@ -286,9 +294,26 @@ class GoogleDriveBackupService
             'lastUploadAt' => $error === null && $uploadedClubIds !== []
                 ? now()->toIso8601String()
                 : ($this->settings()['lastUploadAt'] ?? null),
-            'lastError' => $error,
+            'lastError' => $this->friendlyError($error),
             'lastClubs' => $uploadedClubIds,
         ]);
+    }
+
+    public function friendlyError(?string $error): ?string
+    {
+        if ($error === null || trim($error) === '') {
+            return null;
+        }
+
+        $normalized = mb_strtolower($error);
+        if (str_contains($normalized, 'insufficient authentication scopes') || str_contains($normalized, 'insufficientpermissions')) {
+            return self::MISSING_DRIVE_SCOPE_MESSAGE;
+        }
+        if (str_contains($normalized, 'expired or revoked')) {
+            return 'Η σύνδεση Google Drive έληξε ή ανακλήθηκε. Συνδεθείτε ξανά.';
+        }
+
+        return $error;
     }
 
     /**
@@ -352,7 +377,7 @@ class GoogleDriveBackupService
     }
 
     /**
-     * @return array{access_token: string, refresh_token?: string}
+     * @return array{access_token: string, refresh_token: string, scope: string}
      */
     private function exchangeCode(string $code): array
     {
@@ -377,7 +402,32 @@ class GoogleDriveBackupService
         return [
             'access_token' => (string) $json['access_token'],
             'refresh_token' => isset($json['refresh_token']) ? (string) $json['refresh_token'] : '',
+            'scope' => isset($json['scope']) && is_string($json['scope']) ? $json['scope'] : '',
         ];
+    }
+
+    /**
+     * @param  array{access_token: string, refresh_token: string, scope: string}  $tokens
+     */
+    private function grantedScope(array $tokens): string
+    {
+        if ($tokens['scope'] !== '') {
+            return $tokens['scope'];
+        }
+
+        $response = $this->http()->get('https://oauth2.googleapis.com/tokeninfo', [
+            'access_token' => $tokens['access_token'],
+        ]);
+        $json = $response->json();
+
+        return is_array($json) && isset($json['scope']) && is_string($json['scope'])
+            ? $json['scope']
+            : '';
+    }
+
+    private function scopeIncludesDrive(string $scope): bool
+    {
+        return in_array(self::DRIVE_FILE_SCOPE, preg_split('/\s+/', trim($scope)) ?: [], true);
     }
 
     private function userEmail(string $accessToken): string

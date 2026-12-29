@@ -10,6 +10,7 @@ use App\Models\ClubBackup;
 use App\Models\User;
 use App\Services\Backup\ClubBackupProgress;
 use App\Services\Backup\GoogleDriveBackupService;
+use App\Services\Backup\PlatformBackupRun;
 use App\Services\Backup\TeamSuitePlatformExporter;
 use App\Services\Platform\PlatformConfigService;
 use Illuminate\Http\JsonResponse;
@@ -183,13 +184,14 @@ class PlatformBackupController extends Controller
         );
     }
 
-    public function runScheduled(Request $request, PlatformConfigService $config, ClubBackupProgress $progress): RedirectResponse
+    public function runScheduled(Request $request, PlatformConfigService $config, ClubBackupProgress $progress, PlatformBackupRun $backupRun): RedirectResponse
     {
         abort_unless($request->user()?->is_platform_admin, 403);
 
         $progress->startAll();
         $perClub = $config->get()['backupSchedules']['perClub'] ?? $config->defaultBackupScheduleRule(['mode' => 'cloud', 'keepDrive' => true]);
         $keepDrive = (bool) ($perClub['keepDrive'] ?? true);
+        $backupRun->start($keepDrive);
         ClubBackupJob::dispatch(
             uploadToDrive: $keepDrive,
             requireDriveUpload: $keepDrive,
@@ -205,7 +207,7 @@ class PlatformBackupController extends Controller
         }
         $config->update(['backupSchedules' => $schedules]);
 
-        return back()->with('success', 'Η εργασία backup συλλόγων τέθηκε στην ουρά.');
+        return back()->with('success', 'Το backup συλλόγων ξεκίνησε.');
     }
 
     public function diagnostics(Request $request): JsonResponse

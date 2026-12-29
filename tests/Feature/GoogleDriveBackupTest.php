@@ -96,6 +96,33 @@ class GoogleDriveBackupTest extends TestCase
         Http::assertSent(fn ($request) => $request->url() === 'https://oauth2.googleapis.com/token');
     }
 
+    public function test_oauth_callback_rejects_connection_without_drive_scope(): void
+    {
+        $this->configureOauth();
+        Http::preventStrayRequests();
+        Http::fake([
+            'https://oauth2.googleapis.com/token' => Http::response([
+                'access_token' => 'access-token',
+                'refresh_token' => 'refresh-token',
+                'scope' => 'email https://www.googleapis.com/auth/userinfo.email openid',
+            ]),
+        ]);
+        $admin = $this->makePlatformAdmin();
+        $state = $this->oauthStateFromConnect($admin);
+
+        $this->actingAs($admin)
+            ->get(route('platform.backup.google-drive.callback', [
+                'code' => 'auth-code',
+                'state' => $state,
+            ]))
+            ->assertRedirect(route('platform.dashboard').'?tab=backup&item=gdrive')
+            ->assertSessionHas('error', GoogleDriveBackupService::MISSING_DRIVE_SCOPE_MESSAGE);
+
+        $drive = app(PlatformConfigService::class)->get()['googleDriveBackup'];
+        $this->assertFalse($drive['connected']);
+        $this->assertSame('', $drive['refreshTokenEnc']);
+    }
+
     public function test_oauth_callback_rejects_invalid_state(): void
     {
         $this->configureOauth();
@@ -298,6 +325,7 @@ class GoogleDriveBackupTest extends TestCase
                 return Http::response([
                     'access_token' => 'access-token',
                     'refresh_token' => 'refresh-token',
+                    'scope' => GoogleDriveBackupService::DRIVE_FILE_SCOPE.' https://www.googleapis.com/auth/userinfo.email',
                 ]);
             }
 
