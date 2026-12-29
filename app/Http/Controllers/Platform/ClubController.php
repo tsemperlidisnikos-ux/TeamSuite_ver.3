@@ -42,6 +42,7 @@ class ClubController extends Controller
             'clubs' => $clubs,
             'packages' => LicensePackage::query()
                 ->where('is_active', true)
+                ->orderBy('athlete_cap')
                 ->orderBy('name')
                 ->get(['id', 'name', 'athlete_cap']),
         ]);

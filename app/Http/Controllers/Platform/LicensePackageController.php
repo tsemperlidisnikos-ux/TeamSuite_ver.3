@@ -15,7 +15,10 @@ class LicensePackageController extends Controller
     public function index(): Response
     {
         return Inertia::render('Platform/LicensePackages', [
-            'packages' => LicensePackage::query()->orderBy('name')->get(),
+            'packages' => LicensePackage::query()
+                ->orderBy('athlete_cap')
+                ->orderBy('name')
+                ->get(),
         ]);
     }
 
