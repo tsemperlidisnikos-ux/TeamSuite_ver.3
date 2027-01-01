@@ -42,7 +42,6 @@ final class ClubModuleAccess
         'admin.settings' => 'settings',
         'admin.receipts' => 'settings',
         'admin.activity' => 'settings',
-        'admin.setup' => 'settings',
     ];
 
     public static function moduleForRoute(?string $routeName): ?string

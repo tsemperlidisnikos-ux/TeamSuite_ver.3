@@ -113,9 +113,74 @@ class ClubUsagePeriodTest extends TestCase
             ->assertOk();
     }
 
-    public function test_club_admin_is_logged_out_after_the_usage_period_ends(): void
+    public function test_club_admin_can_open_the_dashboard_read_only_the_day_after_the_usage_period_ends(): void
     {
         Carbon::setTestNow('2027-07-01 09:00:00');
+        $club = $this->makeClub([
+            'usage_starts_on' => '2027-01-01',
+            'usage_ends_on' => '2027-06-30',
+        ]);
+        $user = $this->makeClubAdmin($club);
+
+        $this->actingAs($user)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('clubUsageReadOnly.message', 'Η χρήση της εφαρμογής για αυτόν τον σύλλογο έληξε στις 30/06/2027. Έως 07/07/2027 επιτρέπεται μόνο ανάγνωση, χωρίς καταχωρήσεις και εκτυπώσεις.')
+            );
+    }
+
+    public function test_club_admin_cannot_save_settings_during_the_read_only_grace_period(): void
+    {
+        Carbon::setTestNow('2027-07-01 09:00:00');
+        $club = $this->makeClub([
+            'name' => 'Usage Club',
+            'usage_starts_on' => '2027-01-01',
+            'usage_ends_on' => '2027-06-30',
+        ]);
+        $user = $this->makeClubAdmin($club);
+
+        $this->actingAs($user)
+            ->post(route('admin.settings.club.update'), [
+                'name' => 'Changed Club',
+            ])
+            ->assertForbidden();
+
+        $this->assertSame('Usage Club', $club->fresh()->name);
+    }
+
+    public function test_club_admin_cannot_open_prints_during_the_read_only_grace_period(): void
+    {
+        Carbon::setTestNow('2027-07-03 09:00:00');
+        $club = $this->makeClub([
+            'usage_starts_on' => '2027-01-01',
+            'usage_ends_on' => '2027-06-30',
+        ]);
+        $user = $this->makeClubAdmin($club);
+
+        $this->actingAs($user)
+            ->get(route('admin.prints.index'))
+            ->assertRedirect(route('dashboard'))
+            ->assertSessionHas('error', 'Η χρήση της εφαρμογής για αυτόν τον σύλλογο έληξε στις 30/06/2027. Έως 07/07/2027 επιτρέπεται μόνο ανάγνωση, χωρίς καταχωρήσεις και εκτυπώσεις.');
+    }
+
+    public function test_club_admin_can_still_open_the_dashboard_on_the_last_read_only_day(): void
+    {
+        Carbon::setTestNow('2027-07-07 09:00:00');
+        $club = $this->makeClub([
+            'usage_starts_on' => '2027-01-01',
+            'usage_ends_on' => '2027-06-30',
+        ]);
+        $user = $this->makeClubAdmin($club);
+
+        $this->actingAs($user)
+            ->get(route('dashboard'))
+            ->assertOk();
+    }
+
+    public function test_club_admin_is_logged_out_after_the_read_only_grace_period(): void
+    {
+        Carbon::setTestNow('2027-07-08 09:00:00');
         $club = $this->makeClub([
             'usage_starts_on' => '2027-01-01',
             'usage_ends_on' => '2027-06-30',
@@ -130,6 +195,23 @@ class ClubUsagePeriodTest extends TestCase
             ]);
 
         $this->assertGuest();
+    }
+
+    public function test_club_admin_can_log_in_during_the_read_only_grace_period(): void
+    {
+        Carbon::setTestNow('2027-07-02 09:00:00');
+        $club = $this->makeClub([
+            'usage_starts_on' => '2027-01-01',
+            'usage_ends_on' => '2027-06-30',
+        ]);
+        $user = $this->makeClubAdmin($club);
+
+        $this->post(route('login'), [
+            'email' => $user->email,
+            'password' => 'password',
+        ])->assertRedirect();
+
+        $this->assertAuthenticatedAs($user);
     }
 
     public function test_club_admin_cannot_log_in_before_the_usage_period_starts(): void
@@ -153,9 +235,58 @@ class ClubUsagePeriodTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_parent_cannot_open_the_portal_after_the_usage_period_ends(): void
+    public function test_parent_can_open_the_portal_read_only_after_the_usage_period_ends(): void
     {
         Carbon::setTestNow('2027-07-01 09:00:00');
+        $club = $this->makeClub([
+            'usage_ends_on' => '2027-06-30',
+        ]);
+        $user = User::factory()->create([
+            'password' => Hash::make('password'),
+            'email_verified_at' => now(),
+            'active_club_id' => $club->id,
+        ]);
+        $user->clubs()->attach($club->id, [
+            'role' => Roles::PARENT,
+            'permissions' => json_encode([]),
+            'finance_own_entries_only' => false,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('portal.parent'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('clubUsageReadOnly.read_only_until', '2027-07-07')
+            );
+    }
+
+    public function test_parent_cannot_submit_an_absence_during_the_read_only_grace_period(): void
+    {
+        Carbon::setTestNow('2027-07-01 09:00:00');
+        $club = $this->makeClub([
+            'usage_ends_on' => '2027-06-30',
+        ]);
+        $user = User::factory()->create([
+            'password' => Hash::make('password'),
+            'email_verified_at' => now(),
+            'active_club_id' => $club->id,
+        ]);
+        $user->clubs()->attach($club->id, [
+            'role' => Roles::PARENT,
+            'permissions' => json_encode([]),
+            'finance_own_entries_only' => false,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('portal.parent.absence'), [])
+            ->assertForbidden();
+    }
+
+    public function test_parent_is_logged_out_after_the_read_only_grace_period(): void
+    {
+        Carbon::setTestNow('2027-07-08 09:00:00');
         $club = $this->makeClub([
             'usage_ends_on' => '2027-06-30',
         ]);
@@ -195,6 +326,7 @@ class ClubUsagePeriodTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Platform/Clubs')
                 ->where('clubs.0.usage_open', false)
+                ->where('clubs.0.usage_read_only', true)
             );
     }
 

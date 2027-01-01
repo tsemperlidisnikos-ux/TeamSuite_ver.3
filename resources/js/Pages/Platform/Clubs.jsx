@@ -42,7 +42,7 @@ function UsagePeriodEditor({ club }) {
                     Αποθήκευση
                 </button>
             </div>
-            <p className={`text-xs ${club.usage_warning ? 'text-amber-700' : 'text-ts-muted'}`}>
+            <p className={`text-xs ${club.usage_warning || club.usage_read_only ? 'text-amber-700' : 'text-ts-muted'}`}>
                 {!club.usage_starts_on && !club.usage_ends_on
                     ? 'Χωρίς όριο ημερομηνιών'
                     : club.usage_warning
@@ -51,9 +51,11 @@ function UsagePeriodEditor({ club }) {
                         : club.usage_days_remaining === 1
                           ? 'Λήγει αύριο'
                           : `Λήγει σε ${club.usage_days_remaining} ημέρες`
-                      : club.usage_open
-                        ? 'Εντός περιόδου χρήσης'
-                        : 'Εκτός περιόδου χρήσης'}
+                      : club.usage_read_only
+                        ? 'Μόνο ανάγνωση'
+                        : club.usage_open
+                          ? 'Εντός περιόδου χρήσης'
+                          : 'Εκτός περιόδου χρήσης'}
             </p>
         </div>
     );

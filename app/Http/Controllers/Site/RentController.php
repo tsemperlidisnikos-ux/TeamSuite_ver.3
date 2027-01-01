@@ -120,6 +120,7 @@ class RentController extends Controller
             ? (bool) $rentalSettings->public_enabled
             : (bool) ($clubSettings?->public_rent_enabled ?? false);
         abort_unless($publicEnabled, 403, 'Η δημόσια ενοικίαση δεν είναι ενεργή.');
+        abort_unless($club->usageAllowsWrites(), 403, 'Η χρήση της εφαρμογής για αυτόν τον σύλλογο δεν επιτρέπει νέες καταχωρήσεις.');
 
         $data = $request->validate([
             'facility_id' => 'nullable|uuid',

@@ -11,7 +11,6 @@ use App\Http\Controllers\Admin\BackupRestoreController;
 use App\Http\Controllers\Admin\CalendarController;
 use App\Http\Controllers\Admin\ClubActivityController;
 use App\Http\Controllers\Admin\ClubMemberController;
-use App\Http\Controllers\Admin\ClubSetupController;
 use App\Http\Controllers\Admin\CoachController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\FeeController;
@@ -229,9 +228,6 @@ Route::middleware(['auth', 'verified', 'club', 'club.module', 'club.activity'])-
     Route::get('/admin/prints', [PrintController::class, 'index'])->name('admin.prints.index');
     Route::delete('/admin/prints/applications/{id}', [PrintController::class, 'destroyApplication'])->name('admin.prints.applications.destroy');
     Route::post('/admin/prints/applications/delete-all', [PrintController::class, 'destroyAllApplications'])->name('admin.prints.applications.destroy-all');
-
-    Route::get('/admin/setup/wizard', [ClubSetupController::class, 'index'])->name('admin.setup.wizard');
-    Route::post('/admin/setup/wizard', [ClubSetupController::class, 'update'])->name('admin.setup.wizard.update');
 
     Route::get('/admin/settings', [SettingsController::class, 'index'])->name('admin.settings.index');
     Route::post('/admin/settings/club', [SettingsController::class, 'updateClub'])->name('admin.settings.club.update');

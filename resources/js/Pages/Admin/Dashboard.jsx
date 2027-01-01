@@ -1,4 +1,3 @@
-import ClubSetupBanner from '@/Components/ClubSetupBanner';
 import CourtConflictBanner from '@/Components/CourtConflictBanner';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { Head, Link } from '@inertiajs/react';
@@ -169,7 +168,6 @@ export default function Dashboard({
     doctor,
     showFinance = true,
     showRentals = true,
-    setupBanner = null,
     courtConflicts = [],
 }) {
     if (view === 'doctor') {
@@ -194,8 +192,6 @@ export default function Dashboard({
                     {seasonName ? `Τρέχουσα σεζόν ${seasonName}` : 'Σύνοψη συλλόγου'}
                 </p>
             </div>
-
-            <ClubSetupBanner setupBanner={setupBanner} />
 
             <CourtConflictBanner
                 conflicts={courtConflicts}

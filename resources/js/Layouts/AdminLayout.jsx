@@ -1,5 +1,6 @@
 import ClubBackupNotice from '@/Components/ClubBackupNotice';
 import ClubUsageExpiryNotice from '@/Components/ClubUsageExpiryNotice';
+import ClubUsageReadOnlyNotice from '@/Components/ClubUsageReadOnlyNotice';
 import { Link, usePage } from '@inertiajs/react';
 import { useMemo, useState } from 'react';
 
@@ -342,6 +343,7 @@ export default function AdminLayout({ title, children, compact = false }) {
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
                     <ClubBackupNotice padded />
                     <ClubUsageExpiryNotice padded />
+                    <ClubUsageReadOnlyNotice padded />
                     {isImpersonating && (
                         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-sm text-amber-900 lg:px-8">
                             <div className="min-w-0 truncate">
@@ -373,6 +375,11 @@ export default function AdminLayout({ title, children, compact = false }) {
                     {flash?.success && !compact && (
                         <div className="border-b border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800 lg:px-8">
                             {flash.success}
+                        </div>
+                    )}
+                    {flash?.error && !compact && (
+                        <div className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-sm text-rose-800 lg:px-8">
+                            {flash.error}
                         </div>
                     )}
                     <main

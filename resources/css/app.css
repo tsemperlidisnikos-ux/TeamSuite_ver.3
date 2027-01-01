@@ -247,4 +247,9 @@ label.inline-flex > input[type='checkbox'] + span {
     body.printing-finance-balance .balance-table-block {
         break-inside: avoid;
     }
+
+    body.usage-readonly,
+    body.usage-readonly * {
+        display: none !important;
+    }
 }

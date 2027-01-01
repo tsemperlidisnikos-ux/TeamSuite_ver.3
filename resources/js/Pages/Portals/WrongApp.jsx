@@ -1,5 +1,6 @@
 import ClubBackupNotice from '@/Components/ClubBackupNotice';
 import ClubUsageExpiryNotice from '@/Components/ClubUsageExpiryNotice';
+import ClubUsageReadOnlyNotice from '@/Components/ClubUsageReadOnlyNotice';
 import { Head, Link } from '@inertiajs/react';
 
 export default function WrongApp({ audience, roleLabel }) {
@@ -16,6 +17,7 @@ export default function WrongApp({ audience, roleLabel }) {
             <div className="mb-6 w-full max-w-lg text-left">
                 <ClubBackupNotice />
                 <ClubUsageExpiryNotice />
+                <ClubUsageReadOnlyNotice />
             </div>
             <h1 className="max-w-lg text-2xl font-bold text-slate-900">{title}</h1>
             <p className="mt-3 max-w-md text-sm text-slate-600">

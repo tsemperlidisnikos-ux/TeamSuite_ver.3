@@ -141,6 +141,9 @@ class HandleInertiaRequests extends Middleware
             'clubUsageAlert' => $user && $club
                 ? $club->usageExpiryWarning()
                 : null,
+            'clubUsageReadOnly' => $user && $club && ! $user->is_platform_admin
+                ? $club->usageReadOnlyNotice()
+                : null,
             'platformUsageExpiryAlert' => $user?->is_platform_admin
                 ? $this->platformUsageExpiryAlert()
                 : null,

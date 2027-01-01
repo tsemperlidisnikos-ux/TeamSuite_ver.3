@@ -41,6 +41,8 @@ class Club extends Model
 
     public const USAGE_EXPIRY_WARNING_DAYS = 7;
 
+    public const USAGE_READ_ONLY_DAYS = 7;
+
     public function usageDenialMessage(?CarbonInterface $on = null): ?string
     {
         $today = ($on ?? now())->toDateString();
@@ -49,11 +51,62 @@ class Club extends Model
             return 'Η χρήση της εφαρμογής για αυτόν τον σύλλογο ξεκινά στις '.$this->usage_starts_on->format('d/m/Y').'.';
         }
 
-        if ($this->usage_ends_on && $today > $this->usage_ends_on->toDateString()) {
+        if ($this->usageReadOnlyEndsOn() && $today > $this->usageReadOnlyEndsOn()) {
             return 'Η χρήση της εφαρμογής για αυτόν τον σύλλογο έληξε στις '.$this->usage_ends_on->format('d/m/Y').'.';
         }
 
         return null;
+    }
+
+    public function isUsageReadOnly(?CarbonInterface $on = null): bool
+    {
+        if (! $this->usage_ends_on || $this->usageDenialMessage($on) !== null) {
+            return false;
+        }
+
+        $today = ($on ?? now())->toDateString();
+
+        return $today > $this->usage_ends_on->toDateString();
+    }
+
+    public function usageAllowsWrites(?CarbonInterface $on = null): bool
+    {
+        return $this->usageDenialMessage($on) === null && ! $this->isUsageReadOnly($on);
+    }
+
+    public function usageReadOnlyEndsOn(): ?string
+    {
+        return $this->usage_ends_on
+            ? $this->usage_ends_on->copy()->addDays(self::USAGE_READ_ONLY_DAYS)->toDateString()
+            : null;
+    }
+
+    public function usageReadOnlyMessage(?CarbonInterface $on = null): ?string
+    {
+        if (! $this->isUsageReadOnly($on) || ! $this->usage_ends_on) {
+            return null;
+        }
+
+        $until = $this->usage_ends_on->copy()->addDays(self::USAGE_READ_ONLY_DAYS)->format('d/m/Y');
+
+        return 'Η χρήση της εφαρμογής για αυτόν τον σύλλογο έληξε στις '.$this->usage_ends_on->format('d/m/Y').'. Έως '.$until.' επιτρέπεται μόνο ανάγνωση, χωρίς καταχωρήσεις και εκτυπώσεις.';
+    }
+
+    /**
+     * @return array{ends_on: string, read_only_until: string, message: string}|null
+     */
+    public function usageReadOnlyNotice(?CarbonInterface $on = null): ?array
+    {
+        $message = $this->usageReadOnlyMessage($on);
+        if ($message === null || ! $this->usage_ends_on) {
+            return null;
+        }
+
+        return [
+            'ends_on' => $this->usage_ends_on->toDateString(),
+            'read_only_until' => $this->usageReadOnlyEndsOn(),
+            'message' => $message,
+        ];
     }
 
     public function usageDaysRemaining(?CarbonInterface $on = null): ?int

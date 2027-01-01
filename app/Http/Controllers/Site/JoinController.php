@@ -41,6 +41,7 @@ class JoinController extends Controller
         $club = Club::query()->where('slug', $slug)->where('is_active', true)->firstOrFail();
         $settings = $club->settings()->first();
         abort_unless((bool) ($settings?->public_join_enabled ?? false), 403, 'Η δημόσια εγγραφή δεν είναι ενεργή.');
+        abort_unless($club->usageAllowsWrites(), 403, 'Η χρήση της εφαρμογής για αυτόν τον σύλλογο δεν επιτρέπει νέες καταχωρήσεις.');
 
         $data = $request->validate([
             'type' => 'required|in:full,trial,waitlist',

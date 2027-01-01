@@ -25,7 +25,6 @@ use App\Services\Gdpr\GdprSubjectActionService;
 use App\Services\Gdpr\GdprSubjectExportService;
 use App\Services\Mail\ClubSmtpMailer;
 use App\Services\Platform\PlatformConfigService;
-use App\Support\ClubSetupWizard;
 use App\Support\FamilyRoleAccess;
 use App\Support\GdprDpiaChecklist;
 use App\Support\Navigation;
@@ -94,7 +93,6 @@ class SettingsController extends Controller
             return Inertia::render('Admin/Settings/Index', [
                 'tab' => 'password',
                 'familyPasswordOnly' => true,
-                'setupBanner' => null,
                 'club' => [
                     'id' => $club->id,
                     'name' => $club->name,
@@ -155,7 +153,6 @@ class SettingsController extends Controller
             ->where('status', '!=', 'inactive')
             ->count();
         $athleteCap = (int) ($club->licensePackage?->athlete_cap ?? 0);
-        $canRunSetup = Roles::canRunClubSetup($isPlatformAdmin, $clubRole);
         $dpiaChecklist = GdprDpiaChecklist::normalize($profile['dpia_checklist'] ?? []);
         $amkaAccessLogs = $canAccessAmka
             ? AmkaAccessLog::query()->withoutGlobalScopes()
@@ -199,7 +196,6 @@ class SettingsController extends Controller
 
         return Inertia::render('Admin/Settings/Index', [
             'tab' => $tab,
-            'setupBanner' => ClubSetupWizard::bannerPayload($club, $settings, $canRunSetup),
             'club' => [
                 'id' => $club->id,
                 'name' => $club->name,
@@ -219,7 +215,9 @@ class SettingsController extends Controller
                 ],
                 'usage_starts_on' => $club->usage_starts_on?->toDateString(),
                 'usage_ends_on' => $club->usage_ends_on?->toDateString(),
-                'usage_open' => $club->usageDenialMessage() === null,
+                'usage_open' => $club->usageAllowsWrites(),
+                'usage_read_only' => $club->isUsageReadOnly(),
+                'usage_read_only_until' => $club->usageReadOnlyEndsOn(),
                 'usage_warning' => $club->usageExpiryWarning(),
                 'profile' => [
                     'vat_number' => $profile['vat_number'] ?? '',

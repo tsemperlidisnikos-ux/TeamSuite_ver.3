@@ -1,4 +1,3 @@
-import ClubSetupBanner from '@/Components/ClubSetupBanner';
 import AdminLayout from '@/Layouts/AdminLayout';
 import ClubUsersTab from '@/Pages/Admin/Settings/ClubUsersTab';
 import { formatDate } from '@/lib/portalFormat';
@@ -60,7 +59,6 @@ function flattenSizes(chart) {
 export default function Index({
     tab,
     familyPasswordOnly = false,
-    setupBanner = null,
     club,
     settings,
     users,
@@ -356,8 +354,6 @@ export default function Index({
                     : 'Τα βασικά για να λειτουργήσει ο σύλλογος είναι εδώ. Email, SMS, GDPR και backup βρίσκονται στα προχωρημένα.'}
             </p>
 
-            {!familyPasswordOnly && <ClubSetupBanner setupBanner={setupBanner} />}
-
             {!familyPasswordOnly && (
                 <>
                     <nav className="mb-2 flex flex-wrap gap-4 border-b border-ts-border">
@@ -484,14 +480,16 @@ export default function Index({
                                 Περίοδος χρήσης
                             </div>
                             <div className="mt-1 font-semibold text-ts-fg">{usagePeriodLabel(club)}</div>
-                            <p className={`mt-1 text-xs ${club?.usage_warning ? 'text-amber-700' : 'text-ts-muted'}`}>
+                            <p className={`mt-1 text-xs ${club?.usage_warning || club?.usage_read_only ? 'text-amber-700' : 'text-ts-muted'}`}>
                                 {!club?.usage_starts_on && !club?.usage_ends_on
                                     ? 'Η περίοδος ορίζεται από τον διαχειριστή πλατφόρμας.'
                                     : club?.usage_warning
                                       ? `${club.usage_warning.message} Η περίοδος ορίζεται από τον διαχειριστή πλατφόρμας.`
-                                      : club?.usage_open
-                                        ? 'Εντός περιόδου χρήσης. Η περίοδος ορίζεται από τον διαχειριστή πλατφόρμας.'
-                                        : 'Εκτός περιόδου χρήσης. Η περίοδος ορίζεται από τον διαχειριστή πλατφόρμας.'}
+                                      : club?.usage_read_only
+                                        ? 'Η περίοδος έληξε. Επιτρέπεται μόνο ανάγνωση, χωρίς καταχωρήσεις και εκτυπώσεις.'
+                                        : club?.usage_open
+                                          ? 'Εντός περιόδου χρήσης. Η περίοδος ορίζεται από τον διαχειριστή πλατφόρμας.'
+                                          : 'Εκτός περιόδου χρήσης. Η περίοδος ορίζεται από τον διαχειριστή πλατφόρμας.'}
                             </p>
                         </div>
                     </div>

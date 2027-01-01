@@ -1,6 +1,7 @@
 import { recordActivityView } from '@/lib/recordActivityView';
 import ClubBackupNotice from '@/Components/ClubBackupNotice';
 import ClubUsageExpiryNotice from '@/Components/ClubUsageExpiryNotice';
+import ClubUsageReadOnlyNotice from '@/Components/ClubUsageReadOnlyNotice';
 import PaymentReceiptModal, { draftFromTransaction } from '@/Components/PaymentReceiptModal';
 import PortalPushOptIn from '@/Components/PortalPushOptIn';
 import { ProgressReportCard } from '@/Components/ProgressSkills';
@@ -252,6 +253,7 @@ export default function ParentHome({
             <Head title="Περιοχή γονέα" />
             <ClubBackupNotice />
             <ClubUsageExpiryNotice />
+            <ClubUsageReadOnlyNotice />
             <PortalHeader
                 title="Περιοχή γονέα"
                 subtitle={`Καλώς ήρθατε. ${[

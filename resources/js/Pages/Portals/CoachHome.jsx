@@ -1,6 +1,7 @@
 import { recordActivityView } from '@/lib/recordActivityView';
 import ClubBackupNotice from '@/Components/ClubBackupNotice';
 import ClubUsageExpiryNotice from '@/Components/ClubUsageExpiryNotice';
+import ClubUsageReadOnlyNotice from '@/Components/ClubUsageReadOnlyNotice';
 import PortalPushOptIn from '@/Components/PortalPushOptIn';
 import {
     ProgressReportCard,
@@ -487,6 +488,7 @@ export default function CoachHome({
             <Head title="Πύλη προπονητή" />
             <ClubBackupNotice />
             <ClubUsageExpiryNotice />
+            <ClubUsageReadOnlyNotice />
 
             <header className="border-b border-ts-border bg-ts-surface px-4 py-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">

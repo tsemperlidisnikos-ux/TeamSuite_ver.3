@@ -242,6 +242,23 @@ class AdminDashboardMetricsTest extends TestCase
         $this->assertSame(0, $without['coaches']);
     }
 
+    public function test_dashboard_does_not_offer_the_first_week_setup_guide(): void
+    {
+        ['user' => $user] = $this->seedClub();
+
+        $this->actingAs($user)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Dashboard')
+                ->missing('setupBanner')
+            );
+
+        $this->actingAs($user)
+            ->get('/admin/setup/wizard')
+            ->assertNotFound();
+    }
+
     public function test_soft_deleted_athletes_are_excluded_from_overview_counts(): void
     {
         ['club' => $club] = $this->seedClub();
