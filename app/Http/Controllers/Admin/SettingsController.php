@@ -217,6 +217,10 @@ class SettingsController extends Controller
                         ? min(100, (int) round(($activeAthletes / $athleteCap) * 100))
                         : null,
                 ],
+                'usage_starts_on' => $club->usage_starts_on?->toDateString(),
+                'usage_ends_on' => $club->usage_ends_on?->toDateString(),
+                'usage_open' => $club->usageDenialMessage() === null,
+                'usage_warning' => $club->usageExpiryWarning(),
                 'profile' => [
                     'vat_number' => $profile['vat_number'] ?? '',
                     'tax_office' => $profile['tax_office'] ?? '',

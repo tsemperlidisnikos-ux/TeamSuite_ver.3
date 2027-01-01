@@ -39,6 +39,8 @@ class Club extends Model
         ];
     }
 
+    public const USAGE_EXPIRY_WARNING_DAYS = 7;
+
     public function usageDenialMessage(?CarbonInterface $on = null): ?string
     {
         $today = ($on ?? now())->toDateString();
@@ -52,6 +54,46 @@ class Club extends Model
         }
 
         return null;
+    }
+
+    public function usageDaysRemaining(?CarbonInterface $on = null): ?int
+    {
+        if (! $this->usage_ends_on) {
+            return null;
+        }
+
+        $today = ($on ?? now())->copy()->startOfDay();
+        $endsOn = $this->usage_ends_on->copy()->startOfDay();
+
+        return (int) $today->diffInDays($endsOn, false);
+    }
+
+    /**
+     * @return array{days_remaining: int, ends_on: string, message: string}|null
+     */
+    public function usageExpiryWarning(?CarbonInterface $on = null): ?array
+    {
+        if ($this->usageDenialMessage($on) !== null) {
+            return null;
+        }
+
+        $daysRemaining = $this->usageDaysRemaining($on);
+        if ($daysRemaining === null || $daysRemaining < 0 || $daysRemaining > self::USAGE_EXPIRY_WARNING_DAYS) {
+            return null;
+        }
+
+        $endsOn = $this->usage_ends_on->format('d/m/Y');
+        $message = match (true) {
+            $daysRemaining === 0 => 'Η χρήση της εφαρμογής για αυτόν τον σύλλογο λήγει σήμερα, '.$endsOn.'.',
+            $daysRemaining === 1 => 'Η χρήση της εφαρμογής για αυτόν τον σύλλογο λήγει αύριο, '.$endsOn.'.',
+            default => 'Η χρήση της εφαρμογής για αυτόν τον σύλλογο λήγει σε '.$daysRemaining.' ημέρες, στις '.$endsOn.'.',
+        };
+
+        return [
+            'days_remaining' => $daysRemaining,
+            'ends_on' => $this->usage_ends_on->toDateString(),
+            'message' => $message,
+        ];
     }
 
     public function licensePackage(): BelongsTo

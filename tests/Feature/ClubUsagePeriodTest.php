@@ -198,6 +198,116 @@ class ClubUsagePeriodTest extends TestCase
             );
     }
 
+    public function test_club_admin_sees_the_usage_period_in_settings(): void
+    {
+        Carbon::setTestNow('2027-06-15 12:00:00');
+        $club = $this->makeClub([
+            'usage_starts_on' => '2027-01-01',
+            'usage_ends_on' => '2027-12-31',
+        ]);
+        $user = $this->makeClubAdmin($club);
+
+        $this->actingAs($user)
+            ->get(route('admin.settings.index', ['tab' => 'club']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Settings/Index')
+                ->where('club.usage_starts_on', '2027-01-01')
+                ->where('club.usage_ends_on', '2027-12-31')
+                ->where('club.usage_open', true)
+                ->where('club.usage_warning', null)
+            );
+    }
+
+    public function test_club_settings_show_no_usage_limit_when_dates_are_empty(): void
+    {
+        $club = $this->makeClub();
+        $user = $this->makeClubAdmin($club);
+
+        $this->actingAs($user)
+            ->get(route('admin.settings.index', ['tab' => 'club']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Settings/Index')
+                ->where('club.usage_starts_on', null)
+                ->where('club.usage_ends_on', null)
+                ->where('club.usage_open', true)
+            );
+    }
+
+    public function test_club_admin_sees_an_expiry_warning_seven_days_before_the_usage_period_ends(): void
+    {
+        Carbon::setTestNow('2027-12-24 09:00:00');
+        $club = $this->makeClub([
+            'usage_starts_on' => '2027-01-01',
+            'usage_ends_on' => '2027-12-31',
+        ]);
+        $user = $this->makeClubAdmin($club);
+
+        $this->actingAs($user)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('clubUsageAlert.days_remaining', 7)
+                ->where('clubUsageAlert.message', 'Η χρήση της εφαρμογής για αυτόν τον σύλλογο λήγει σε 7 ημέρες, στις 31/12/2027.')
+            );
+    }
+
+    public function test_club_settings_include_the_expiry_warning_when_the_period_ends_within_seven_days(): void
+    {
+        Carbon::setTestNow('2027-12-24 09:00:00');
+        $club = $this->makeClub([
+            'usage_starts_on' => '2027-01-01',
+            'usage_ends_on' => '2027-12-31',
+        ]);
+        $user = $this->makeClubAdmin($club);
+
+        $this->actingAs($user)
+            ->get(route('admin.settings.index', ['tab' => 'club']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Admin/Settings/Index')
+                ->where('club.usage_warning.days_remaining', 7)
+                ->where('club.usage_warning.message', 'Η χρήση της εφαρμογής για αυτόν τον σύλλογο λήγει σε 7 ημέρες, στις 31/12/2027.')
+            );
+    }
+
+    public function test_club_admin_does_not_see_an_expiry_warning_eight_days_before_the_usage_period_ends(): void
+    {
+        Carbon::setTestNow('2027-12-23 09:00:00');
+        $club = $this->makeClub([
+            'usage_starts_on' => '2027-01-01',
+            'usage_ends_on' => '2027-12-31',
+        ]);
+        $user = $this->makeClubAdmin($club);
+
+        $this->actingAs($user)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('clubUsageAlert', null)
+            );
+    }
+
+    public function test_platform_admin_sees_clubs_whose_usage_period_ends_within_seven_days(): void
+    {
+        Carbon::setTestNow('2027-12-28 09:00:00');
+        $this->makeClub([
+            'name' => 'Ending Club',
+            'usage_ends_on' => '2027-12-31',
+        ]);
+        $admin = $this->makePlatformAdmin();
+
+        $this->actingAs($admin)
+            ->get(route('platform.clubs.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Platform/Clubs')
+                ->where('clubs.0.usage_days_remaining', 3)
+                ->where('platformUsageExpiryAlert.message', 'Η περίοδος χρήσης λήγει σύντομα για: Ending Club (31/12/2027).')
+            );
+    }
+
     public function test_backup_restore_keeps_usage_dates_from_the_payload(): void
     {
         $json = file_get_contents(base_path('tests/fixtures/teamsuite-club-backup-minimal.json'));

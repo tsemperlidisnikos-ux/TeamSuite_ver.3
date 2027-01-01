@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\AthleteDocument;
+use App\Models\Club;
 use App\Models\RegistrationApplication;
 use App\Models\WarehouseProduct;
 use App\Services\Backup\ClubBackupProgress;
@@ -137,6 +138,12 @@ class HandleInertiaRequests extends Middleware
             'platformBackupAlert' => $user?->is_platform_admin
                 ? $this->platformBackupAlert()
                 : null,
+            'clubUsageAlert' => $user && $club
+                ? $club->usageExpiryWarning()
+                : null,
+            'platformUsageExpiryAlert' => $user?->is_platform_admin
+                ? $this->platformUsageExpiryAlert()
+                : null,
             'flash' => [
                 'backup_dry_run' => fn () => $request->session()->get('backup_dry_run'),
                 'success' => fn () => $request->session()->get('success'),
@@ -168,5 +175,44 @@ class HandleInertiaRequests extends Middleware
         }
 
         return null;
+    }
+
+    /**
+     * @return array{message: string, href: string}|null
+     */
+    private function platformUsageExpiryAlert(): ?array
+    {
+        $today = now()->toDateString();
+        $until = now()->addDays(Club::USAGE_EXPIRY_WARNING_DAYS)->toDateString();
+
+        $clubs = Club::query()
+            ->whereNotNull('usage_ends_on')
+            ->whereDate('usage_ends_on', '>=', $today)
+            ->whereDate('usage_ends_on', '<=', $until)
+            ->orderBy('usage_ends_on')
+            ->orderBy('name')
+            ->get(['id', 'name', 'usage_starts_on', 'usage_ends_on'])
+            ->filter(fn (Club $club) => $club->usageExpiryWarning() !== null)
+            ->values();
+
+        if ($clubs->isEmpty()) {
+            return null;
+        }
+
+        $labels = $clubs
+            ->take(3)
+            ->map(fn (Club $club) => $club->name.' ('.$club->usage_ends_on->format('d/m/Y').')')
+            ->all();
+        $extra = $clubs->count() - count($labels);
+        $message = 'Η περίοδος χρήσης λήγει σύντομα για: '.implode(', ', $labels);
+        if ($extra > 0) {
+            $message .= ' και '.$extra.' ακόμη';
+        }
+        $message .= '.';
+
+        return [
+            'message' => $message,
+            'href' => route('platform.clubs.index'),
+        ];
     }
 }

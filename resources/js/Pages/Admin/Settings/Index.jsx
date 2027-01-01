@@ -1,6 +1,7 @@
 import ClubSetupBanner from '@/Components/ClubSetupBanner';
 import AdminLayout from '@/Layouts/AdminLayout';
 import ClubUsersTab from '@/Pages/Admin/Settings/ClubUsersTab';
+import { formatDate } from '@/lib/portalFormat';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -34,6 +35,21 @@ const field =
 const btnPrimary = 'rounded-md bg-ts-accent px-3 py-1.5 text-sm text-ts-accent-fg hover:bg-ts-accent-hover';
 const btnDanger = 'text-rose-400 text-sm';
 const card = 'rounded-lg border border-ts-border bg-ts-surface p-4 space-y-3';
+
+function usagePeriodLabel(club) {
+    const startsOn = club?.usage_starts_on;
+    const endsOn = club?.usage_ends_on;
+    if (!startsOn && !endsOn) {
+        return 'Χωρίς όριο ημερομηνιών';
+    }
+    if (startsOn && endsOn) {
+        return `Από ${formatDate(startsOn)} έως ${formatDate(endsOn)}`;
+    }
+    if (startsOn) {
+        return `Από ${formatDate(startsOn)}`;
+    }
+    return `Έως ${formatDate(endsOn)}`;
+}
 
 function flattenSizes(chart) {
     if (!chart) return [];
@@ -420,7 +436,7 @@ export default function Index({
                     <div className={card}>
                         <h2 className="text-base font-semibold text-ts-fg">Συνδρομή &amp; άδειες αθλητών</h2>
                         <p className="text-sm text-ts-muted">
-                            Όριο αδειών σύμφωνα με το πακέτο συνδρομής του συλλόγου.
+                            Όριο αδειών και περίοδος χρήσης σύμφωνα με όσα έχει ορίσει ο διαχειριστής πλατφόρμας.
                         </p>
                         <div className="grid gap-3 sm:grid-cols-2">
                             <div className="rounded-lg border border-ts-border bg-ts-surface-2/40 p-3">
@@ -433,7 +449,6 @@ export default function Index({
                                         ? `${club.license.athlete_cap} άδειες`
                                         : 'Το όριο ορίζεται από τον διαχειριστή πλατφόρμας.'}
                                 </p>
-                                <p className="text-xs text-ts-muted">Λογαριασμός χωρίς ημερομηνία λήξης</p>
                             </div>
                             <div className="rounded-lg border border-ts-border bg-ts-surface-2/40 p-3">
                                 <div className="text-[11px] uppercase tracking-wide text-ts-muted">
@@ -464,6 +479,21 @@ export default function Index({
                                 />
                             </div>
                         ) : null}
+                        <div className="rounded-lg border border-ts-border bg-ts-surface-2/40 p-3">
+                            <div className="text-[11px] uppercase tracking-wide text-ts-muted">
+                                Περίοδος χρήσης
+                            </div>
+                            <div className="mt-1 font-semibold text-ts-fg">{usagePeriodLabel(club)}</div>
+                            <p className={`mt-1 text-xs ${club?.usage_warning ? 'text-amber-700' : 'text-ts-muted'}`}>
+                                {!club?.usage_starts_on && !club?.usage_ends_on
+                                    ? 'Η περίοδος ορίζεται από τον διαχειριστή πλατφόρμας.'
+                                    : club?.usage_warning
+                                      ? `${club.usage_warning.message} Η περίοδος ορίζεται από τον διαχειριστή πλατφόρμας.`
+                                      : club?.usage_open
+                                        ? 'Εντός περιόδου χρήσης. Η περίοδος ορίζεται από τον διαχειριστή πλατφόρμας.'
+                                        : 'Εκτός περιόδου χρήσης. Η περίοδος ορίζεται από τον διαχειριστή πλατφόρμας.'}
+                            </p>
+                        </div>
                     </div>
 
                     <div className={card}>

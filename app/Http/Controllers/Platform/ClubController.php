@@ -35,6 +35,8 @@ class ClubController extends Controller
                 'usage_starts_on' => $club->usage_starts_on?->toDateString(),
                 'usage_ends_on' => $club->usage_ends_on?->toDateString(),
                 'usage_open' => $club->usageDenialMessage() === null,
+                'usage_days_remaining' => $club->usageDaysRemaining(),
+                'usage_warning' => $club->usageExpiryWarning(),
                 'license_package_id' => $club->license_package_id,
                 'license' => $club->licensePackage?->name,
                 'athlete_cap' => $club->licensePackage?->athlete_cap,

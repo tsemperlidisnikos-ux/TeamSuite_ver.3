@@ -2,6 +2,7 @@ import { recordActivityView } from '@/lib/recordActivityView';
 import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 import ClubBackupNotice from '@/Components/ClubBackupNotice';
+import ClubUsageExpiryNotice from '@/Components/ClubUsageExpiryNotice';
 import { ProgressReportCard } from '@/Components/ProgressSkills';
 
 const TABS = [
@@ -50,6 +51,7 @@ export default function AthleteHome({
         <div className="min-h-screen bg-ts-bg text-ts-fg pb-20">
             <Head title="Πύλη αθλητή" />
             <ClubBackupNotice />
+            <ClubUsageExpiryNotice />
             <header className="flex items-start justify-between border-b border-ts-border px-4 py-4">
                 <div>
                     <div className="text-xs uppercase tracking-wider text-ts-accent">TeamSuite</div>
