@@ -177,7 +177,7 @@ export default function Login({ status, canResetPassword, portalApp = null }) {
                     <>
                         Δεν έχετε λογαριασμό;{' '}
                         <Link href={route('register')} className="text-ts-accent hover:underline">
-                            Εγγραφή συλλόγου
+                            Ζήτα δοκιμή
                         </Link>
                     </>
                 )}

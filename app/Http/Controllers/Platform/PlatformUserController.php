@@ -15,6 +15,7 @@ use App\Support\SimpleXlsxExporter;
 use App\Support\UserPasswordVault;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -43,7 +44,9 @@ class PlatformUserController extends Controller
 
         $role = (string) $request->query('role', 'platform_admin');
         $labels = $config->roleLabels() + ['platform_admin' => 'Διαχειριστής πλατφόρμας'];
-        $counts = $this->roleCounts();
+        $clubs = Club::query()->orderBy('name')->get(['id', 'name']);
+        $clubId = $this->selectedClubId($request, $clubs, $role);
+        $counts = $this->roleCounts($clubId);
 
         if ($role === 'platform_admin') {
             $rows = User::query()
@@ -66,10 +69,14 @@ class PlatformUserController extends Controller
                     'can_delete' => $user->id !== $request->user()->id,
                     'can_enter' => $user->id !== $request->user()->id,
                 ]);
-        } elseif (in_array($role, self::CLUB_ROLES, true)) {
+        } elseif (in_array($role, self::CLUB_ROLES, true) && $clubId) {
             $rows = User::query()
-                ->whereHas('clubs', fn ($q) => $q->where('club_user.role', $role))
-                ->with(['clubs' => fn ($q) => $q->wherePivot('role', $role)])
+                ->whereHas('clubs', function ($q) use ($role, $clubId) {
+                    $q->where('club_user.role', $role)->where('clubs.id', $clubId);
+                })
+                ->with(['clubs' => function ($q) use ($role, $clubId) {
+                    $q->wherePivot('role', $role)->where('clubs.id', $clubId);
+                }])
                 ->orderBy('name')
                 ->get()
                 ->flatMap(function (User $user) use ($role, $labels, $request) {
@@ -96,6 +103,7 @@ class PlatformUserController extends Controller
             if ($role === 'athlete') {
                 $athleteRows = Athlete::query()->withoutGlobalScopes()
                     ->with('club:id,name')
+                    ->where('club_id', $clubId)
                     ->orderBy('last_name')
                     ->orderBy('first_name')
                     ->limit(500)
@@ -119,6 +127,8 @@ class PlatformUserController extends Controller
                     ]);
                 $rows = $rows->concat($athleteRows)->values();
             }
+        } elseif (in_array($role, self::CLUB_ROLES, true)) {
+            $rows = collect();
         } else {
             $role = 'platform_admin';
             $rows = collect();
@@ -128,7 +138,8 @@ class PlatformUserController extends Controller
             'role' => $role,
             'roleLabels' => $labels,
             'rows' => $rows,
-            'clubs' => Club::query()->orderBy('name')->get(['id', 'name']),
+            'clubs' => $clubs,
+            'clubId' => $clubId,
             'drill' => [
                 [
                     'id' => 'manage',
@@ -401,9 +412,33 @@ class PlatformUserController extends Controller
     }
 
     /**
+     * @param  Collection<int, Club>  $clubs
+     */
+    private function selectedClubId(Request $request, Collection $clubs, string $role): ?string
+    {
+        if ($role === 'platform_admin' || ! in_array($role, self::CLUB_ROLES, true)) {
+            return null;
+        }
+
+        $requested = (string) $request->query('club_id', '');
+        if ($requested !== '' && $clubs->contains('id', $requested)) {
+            return $requested;
+        }
+
+        $activeClubId = (string) ($request->user()?->active_club_id ?? '');
+        if ($activeClubId !== '' && $clubs->contains('id', $activeClubId)) {
+            return $activeClubId;
+        }
+
+        $first = $clubs->first();
+
+        return $first?->id;
+    }
+
+    /**
      * @return array<string, int>
      */
-    private function roleCounts(): array
+    private function roleCounts(?string $clubId): array
     {
         $counts = [
             'platform_admin' => User::query()->where('is_platform_admin', true)->count(),
@@ -418,11 +453,19 @@ class PlatformUserController extends Controller
 
         foreach (self::CLUB_ROLES as $clubRole) {
             $counts[$clubRole] = User::query()
-                ->whereHas('clubs', fn ($q) => $q->where('club_user.role', $clubRole))
+                ->whereHas('clubs', function ($q) use ($clubRole, $clubId) {
+                    $q->where('club_user.role', $clubRole);
+                    if ($clubId) {
+                        $q->where('clubs.id', $clubId);
+                    }
+                })
                 ->count();
         }
 
-        $counts['athlete'] += Athlete::query()->withoutGlobalScopes()->count();
+        $counts['athlete'] += Athlete::query()
+            ->withoutGlobalScopes()
+            ->when($clubId, fn ($q) => $q->where('club_id', $clubId))
+            ->count();
 
         return $counts;
     }

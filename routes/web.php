@@ -52,19 +52,14 @@ use App\Http\Controllers\Portal\PushSubscriptionController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\Public\AthleteIdCardController;
 use App\Http\Controllers\Site\JoinController;
+use App\Http\Controllers\Site\LandingController;
 use App\Http\Controllers\Site\LegalController;
 use App\Http\Controllers\Site\RentController;
 use App\Http\Controllers\Webhooks\PaymentWebhookController;
-use App\Support\ClubHome;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    if (! auth()->check()) {
-        return redirect()->route('login');
-    }
-
-    return redirect()->route(ClubHome::routeName(auth()->user()));
-});
+Route::get('/', LandingController::class)->name('home');
+Route::get('/one-pager', [LandingController::class, 'onePager'])->name('public.one-pager');
 
 Route::middleware(['auth', 'verified', 'club', 'club.module', 'club.activity'])->group(function () {
     Route::get('/dashboard', AdminDashboardController::class)->name('dashboard');

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Athlete;
 use App\Models\Club;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -138,5 +139,231 @@ class PlatformUsersTest extends TestCase
 
         $this->assertAuthenticatedAs($clubAdmin);
         $this->assertSame($club->id, $clubAdmin->fresh()->active_club_id);
+    }
+
+    public function test_coach_list_shows_only_the_selected_club(): void
+    {
+        $alpha = Club::query()->create([
+            'id' => (string) Str::uuid(),
+            'name' => 'Alpha Club',
+            'slug' => 'alpha-'.Str::random(4),
+            'is_active' => true,
+        ]);
+        $beta = Club::query()->create([
+            'id' => (string) Str::uuid(),
+            'name' => 'Beta Club',
+            'slug' => 'beta-'.Str::random(4),
+            'is_active' => true,
+        ]);
+
+        $platformAdmin = User::factory()->create([
+            'password' => Hash::make('password'),
+            'email_verified_at' => now(),
+            'is_platform_admin' => true,
+        ]);
+
+        $alphaCoach = User::factory()->create([
+            'name' => 'Προπονητής Άλφα',
+            'email' => 'alpha-coach@example.com',
+            'email_verified_at' => now(),
+            'is_platform_admin' => false,
+            'active_club_id' => $alpha->id,
+        ]);
+        $alphaCoach->clubs()->attach($alpha->id, [
+            'role' => 'coach',
+            'permissions' => json_encode([]),
+            'finance_own_entries_only' => false,
+            'is_active' => true,
+        ]);
+
+        $betaCoach = User::factory()->create([
+            'name' => 'Προπονητής Βήτα',
+            'email' => 'beta-coach@example.com',
+            'email_verified_at' => now(),
+            'is_platform_admin' => false,
+            'active_club_id' => $beta->id,
+        ]);
+        $betaCoach->clubs()->attach($beta->id, [
+            'role' => 'coach',
+            'permissions' => json_encode([]),
+            'finance_own_entries_only' => false,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($platformAdmin)
+            ->get(route('platform.users.index', ['role' => 'coach', 'club_id' => $beta->id]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Platform/Users')
+                ->where('role', 'coach')
+                ->where('clubId', $beta->id)
+                ->has('rows', 1)
+                ->where('rows.0.email', 'beta-coach@example.com')
+                ->where('rows.0.club_id', $beta->id)
+            );
+    }
+
+    public function test_coach_list_defaults_to_the_platform_admin_active_club(): void
+    {
+        $alpha = Club::query()->create([
+            'id' => (string) Str::uuid(),
+            'name' => 'Alpha Club',
+            'slug' => 'alpha-'.Str::random(4),
+            'is_active' => true,
+        ]);
+        $beta = Club::query()->create([
+            'id' => (string) Str::uuid(),
+            'name' => 'Beta Club',
+            'slug' => 'beta-'.Str::random(4),
+            'is_active' => true,
+        ]);
+
+        $platformAdmin = User::factory()->create([
+            'password' => Hash::make('password'),
+            'email_verified_at' => now(),
+            'is_platform_admin' => true,
+            'active_club_id' => $beta->id,
+        ]);
+
+        $alphaCoach = User::factory()->create([
+            'name' => 'Προπονητής Άλφα',
+            'email' => 'alpha-coach@example.com',
+            'email_verified_at' => now(),
+            'active_club_id' => $alpha->id,
+        ]);
+        $alphaCoach->clubs()->attach($alpha->id, [
+            'role' => 'coach',
+            'permissions' => json_encode([]),
+            'finance_own_entries_only' => false,
+            'is_active' => true,
+        ]);
+
+        $betaCoach = User::factory()->create([
+            'name' => 'Προπονητής Βήτα',
+            'email' => 'beta-coach@example.com',
+            'email_verified_at' => now(),
+            'active_club_id' => $beta->id,
+        ]);
+        $betaCoach->clubs()->attach($beta->id, [
+            'role' => 'coach',
+            'permissions' => json_encode([]),
+            'finance_own_entries_only' => false,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($platformAdmin)
+            ->get(route('platform.users.index', ['role' => 'coach']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('clubId', $beta->id)
+                ->has('rows', 1)
+                ->where('rows.0.email', 'beta-coach@example.com')
+            );
+    }
+
+    public function test_coach_list_defaults_to_the_first_club_by_name(): void
+    {
+        $alpha = Club::query()->create([
+            'id' => (string) Str::uuid(),
+            'name' => 'Alpha Club',
+            'slug' => 'alpha-'.Str::random(4),
+            'is_active' => true,
+        ]);
+        $beta = Club::query()->create([
+            'id' => (string) Str::uuid(),
+            'name' => 'Beta Club',
+            'slug' => 'beta-'.Str::random(4),
+            'is_active' => true,
+        ]);
+
+        $platformAdmin = User::factory()->create([
+            'password' => Hash::make('password'),
+            'email_verified_at' => now(),
+            'is_platform_admin' => true,
+        ]);
+
+        $alphaCoach = User::factory()->create([
+            'name' => 'Προπονητής Άλφα',
+            'email' => 'alpha-coach@example.com',
+            'email_verified_at' => now(),
+            'active_club_id' => $alpha->id,
+        ]);
+        $alphaCoach->clubs()->attach($alpha->id, [
+            'role' => 'coach',
+            'permissions' => json_encode([]),
+            'finance_own_entries_only' => false,
+            'is_active' => true,
+        ]);
+
+        $betaCoach = User::factory()->create([
+            'name' => 'Προπονητής Βήτα',
+            'email' => 'beta-coach@example.com',
+            'email_verified_at' => now(),
+            'active_club_id' => $beta->id,
+        ]);
+        $betaCoach->clubs()->attach($beta->id, [
+            'role' => 'coach',
+            'permissions' => json_encode([]),
+            'finance_own_entries_only' => false,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($platformAdmin)
+            ->get(route('platform.users.index', ['role' => 'coach']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('clubId', $alpha->id)
+                ->has('rows', 1)
+                ->where('rows.0.email', 'alpha-coach@example.com')
+            );
+    }
+
+    public function test_athlete_list_shows_only_the_selected_club(): void
+    {
+        $alpha = Club::query()->create([
+            'id' => (string) Str::uuid(),
+            'name' => 'Alpha Club',
+            'slug' => 'alpha-'.Str::random(4),
+            'is_active' => true,
+        ]);
+        $beta = Club::query()->create([
+            'id' => (string) Str::uuid(),
+            'name' => 'Beta Club',
+            'slug' => 'beta-'.Str::random(4),
+            'is_active' => true,
+        ]);
+
+        $platformAdmin = User::factory()->create([
+            'password' => Hash::make('password'),
+            'email_verified_at' => now(),
+            'is_platform_admin' => true,
+        ]);
+
+        Athlete::query()->create([
+            'id' => (string) Str::uuid(),
+            'club_id' => $alpha->id,
+            'first_name' => 'Νίκος',
+            'last_name' => 'Άλφα',
+            'email' => 'alpha-athlete@example.com',
+            'status' => 'active',
+        ]);
+        Athlete::query()->create([
+            'id' => (string) Str::uuid(),
+            'club_id' => $beta->id,
+            'first_name' => 'Μαρία',
+            'last_name' => 'Βήτα',
+            'email' => 'beta-athlete@example.com',
+            'status' => 'active',
+        ]);
+
+        $this->actingAs($platformAdmin)
+            ->get(route('platform.users.index', ['role' => 'athlete', 'club_id' => $beta->id]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('clubId', $beta->id)
+                ->has('rows', 1)
+                ->where('rows.0.email', 'beta-athlete@example.com')
+                ->where('rows.0.club_id', $beta->id)
+            );
     }
 }

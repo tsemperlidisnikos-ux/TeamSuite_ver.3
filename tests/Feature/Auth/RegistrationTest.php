@@ -35,6 +35,7 @@ class RegistrationTest extends TestCase
         ]);
 
         $response->assertRedirect(route('register', absolute: false));
+        $response->assertSessionHas('success', 'Η αίτηση καταχωρήθηκε');
         $this->assertGuest();
         $this->assertDatabaseHas('platform_waitlist', [
             'email' => 'academy@example.com',

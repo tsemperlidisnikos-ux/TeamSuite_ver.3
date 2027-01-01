@@ -62,6 +62,6 @@ class RegisteredUserController extends Controller
 
         return redirect()
             ->route('register')
-            ->with('success', 'Είσαι στη λίστα!');
+            ->with('success', 'Η αίτηση καταχωρήθηκε');
     }
 }

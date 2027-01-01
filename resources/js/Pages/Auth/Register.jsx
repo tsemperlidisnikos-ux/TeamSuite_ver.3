@@ -43,18 +43,26 @@ export default function Register({
     if (flash?.success) {
         return (
             <div className="flex min-h-screen items-center justify-center bg-slate-950 px-4">
-                <Head title="Είσαι στη λίστα!" />
+                <Head title="Η αίτηση καταχωρήθηκε" />
                 <div className="w-full max-w-md rounded-2xl bg-white p-8 text-center shadow-xl">
-                    <h1 className="text-2xl font-semibold text-slate-900">Είσαι στη λίστα!</h1>
+                    <h1 className="text-2xl font-semibold text-slate-900">Η αίτηση καταχωρήθηκε</h1>
                     <p className="mt-3 text-sm text-slate-600">
-                        Ευχαριστούμε. Θα επικοινωνήσουμε όταν ανοίξει η δωρεάν δοκιμή.
+                        Ευχαριστούμε. Θα επικοινωνήσουμε για να ανοίξει ο λογαριασμός του συλλόγου.
                     </p>
-                    <Link
-                        href={route('login')}
-                        className="mt-6 inline-flex rounded-md bg-teal-600 px-4 py-2 text-sm text-white"
-                    >
-                        Μετάβαση στη σύνδεση
-                    </Link>
+                    <div className="mt-6 flex flex-wrap justify-center gap-3">
+                        <Link
+                            href={route('home')}
+                            className="inline-flex rounded-md border border-slate-300 px-4 py-2 text-sm text-slate-700"
+                        >
+                            Επιστροφή στην αρχική
+                        </Link>
+                        <Link
+                            href={route('login')}
+                            className="inline-flex rounded-md bg-teal-600 px-4 py-2 text-sm text-white"
+                        >
+                            Μετάβαση στη σύνδεση
+                        </Link>
+                    </div>
                 </div>
             </div>
         );
@@ -62,14 +70,16 @@ export default function Register({
 
     return (
         <div className="grid min-h-screen lg:grid-cols-2">
-            <Head title="Εγγραφή ακαδημίας" />
+            <Head title="Αίτηση δοκιμής" />
             <aside className="relative hidden overflow-hidden bg-slate-950 p-10 text-white lg:flex lg:flex-col lg:justify-between">
                 <div
                     className="pointer-events-none absolute -left-10 top-10 h-64 w-64 rounded-full bg-teal-500/20 blur-3xl"
                     aria-hidden
                 />
                 <div>
-                    <div className="text-2xl font-semibold">TeamSuite</div>
+                    <Link href={route('home')} className="text-2xl font-semibold">
+                        TeamSuite
+                    </Link>
                     <h1 className="mt-10 text-3xl font-bold leading-tight tracking-tight uppercase">
                         <span className="block text-slate-400">Η ΠΛΗΡΗΣ ΣΟΥΙΤΑ</span>
                         <span className="mt-1 block text-slate-400">ΔΙΑΧΕΙΡΙΣΗΣ</span>
@@ -101,10 +111,10 @@ export default function Register({
                     </div>
                     <div>
                         <div className="text-sm font-semibold uppercase tracking-wide text-teal-300">
-                            ΞΕΚΙΝΑΜΕ ΣΥΝΤΟΜΑ
+                            ΑΙΤΗΣΗ ΓΙΑ ΔΟΚΙΜΗ
                         </div>
                         <p className="mt-1 text-xs text-slate-400">
-                            Άφησε τα στοιχεία σου για να είσαι από τους πρώτους που θα το δοκιμάσουν.
+                            Άφησε τα στοιχεία σου. Μετά την έγκριση ανοίγει ο λογαριασμός του συλλόγου.
                         </p>
                     </div>
                 </div>
@@ -122,9 +132,9 @@ export default function Register({
                         <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-slate-800 text-xl text-teal-400">
                             +
                         </div>
-                        <h2 className="text-xl font-semibold text-slate-900">Εγγραφή ακαδημίας</h2>
+                        <h2 className="text-xl font-semibold text-slate-900">Αίτηση δοκιμής</h2>
                         <p className="mt-1 text-sm text-slate-500">
-                            Συμπλήρωσε τη φόρμα για να μπεις στη λίστα αναμονής για τη δωρεάν δοκιμή.
+                            Συμπλήρωσε τη φόρμα. Θα επικοινωνήσουμε για την ενεργοποίηση του λογαριασμού.
                         </p>
                     </div>
 
@@ -255,7 +265,7 @@ export default function Register({
                             disabled={processing}
                             className="w-full rounded-md bg-teal-600 py-3 text-sm font-semibold tracking-wide text-white hover:bg-teal-700 disabled:opacity-60"
                         >
-                            ΕΓΓΡΑΦΗ ΣΤΗ ΛΙΣΤΑ ΑΝΑΜΟΝΗΣ
+                            ΥΠΟΒΟΛΗ ΑΙΤΗΣΗΣ
                         </button>
                         <p className="text-center text-xs text-slate-500">
                             🔒 Τα στοιχεία σας είναι ασφαλή και δεν θα κοινοποιηθούν

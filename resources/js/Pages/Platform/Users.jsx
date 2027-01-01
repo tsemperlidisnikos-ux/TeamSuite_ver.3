@@ -6,7 +6,7 @@ const field =
     'w-full rounded-md border border-ts-border bg-ts-surface px-2 py-1.5 text-sm text-ts-fg';
 const btn = 'rounded-md bg-ts-accent px-3 py-1.5 text-sm text-ts-accent-fg hover:bg-ts-accent-hover disabled:opacity-50';
 
-export default function Users({ role, roleLabels, rows, clubs, drill }) {
+export default function Users({ role, roleLabels, rows, clubs, drill, clubId }) {
     const [categoryId, setCategoryId] = useState(() => {
         const found = (drill || []).find((c) => c.items.some((i) => i.id === role));
         return found?.id || 'manage';
@@ -17,17 +17,30 @@ export default function Users({ role, roleLabels, rows, clubs, drill }) {
     const activeCategory = categories.find((c) => c.id === categoryId) || categories[0];
     const items = activeCategory?.items || [];
 
-    const setRole = (nextRole) => {
-        router.get(route('platform.users.index'), { role: nextRole }, { preserveState: true, replace: true });
-    };
-
     const form = useForm({
         name: '',
         email: '',
         password: '',
         role,
-        club_id: clubs?.[0]?.id || '',
+        club_id: clubId || clubs?.[0]?.id || '',
     });
+
+    const setRole = (nextRole) => {
+        router.get(
+            route('platform.users.index'),
+            { role: nextRole, club_id: clubId || undefined },
+            { preserveState: true, replace: true },
+        );
+    };
+
+    const setClub = (nextClubId) => {
+        form.setData('club_id', nextClubId);
+        router.get(
+            route('platform.users.index'),
+            { role, club_id: nextClubId || undefined },
+            { preserveState: true, replace: true },
+        );
+    };
 
     const title = roleLabels?.[role] || role;
     const needsClub = role !== 'platform_admin';
@@ -68,8 +81,8 @@ export default function Users({ role, roleLabels, rows, clubs, drill }) {
             <Head title="Χρήστες πλατφόρμας" />
 
             <p className="mb-4 text-sm text-ts-muted">
-                Όλοι οι εγγεγραμμένοι χρήστες, ομαδοποιημένοι ανά ρόλο. Είσοδος ως χρήστης και
-                διαγραφή.
+                Χρήστες ομαδοποιημένοι ανά ρόλο. Για ρόλους συλλόγου εμφανίζονται μόνο όσοι ανήκουν
+                στον επιλεγμένο σύλλογο. Είσοδος ως χρήστης και διαγραφή.
             </p>
 
             <div className="grid gap-4 lg:grid-cols-[240px_1fr]">
@@ -131,13 +144,28 @@ export default function Users({ role, roleLabels, rows, clubs, drill }) {
                                     {(rows || []).length} εγγραφές
                                 </p>
                             </div>
-                            <input
-                                className={`${field} max-w-xs`}
-                                type="search"
-                                placeholder="Αναζήτηση..."
-                                value={query}
-                                onChange={(e) => setQuery(e.target.value)}
-                            />
+                            <div className="flex flex-wrap items-center gap-2">
+                                {needsClub && (
+                                    <select
+                                        className={`${field} min-w-[220px]`}
+                                        value={clubId || ''}
+                                        onChange={(e) => setClub(e.target.value)}
+                                    >
+                                        {(clubs || []).map((c) => (
+                                            <option key={c.id} value={c.id}>
+                                                {c.name}
+                                            </option>
+                                        ))}
+                                    </select>
+                                )}
+                                <input
+                                    className={`${field} max-w-xs`}
+                                    type="search"
+                                    placeholder="Αναζήτηση..."
+                                    value={query}
+                                    onChange={(e) => setQuery(e.target.value)}
+                                />
+                            </div>
                         </div>
 
                         {role !== 'athlete' && (
@@ -179,7 +207,7 @@ export default function Users({ role, roleLabels, rows, clubs, drill }) {
                                     <select
                                         className={field}
                                         value={form.data.club_id}
-                                        onChange={(e) => form.setData('club_id', e.target.value)}
+                                        onChange={(e) => setClub(e.target.value)}
                                         required
                                     >
                                         {(clubs || []).map((c) => (
