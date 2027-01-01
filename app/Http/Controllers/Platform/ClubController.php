@@ -9,6 +9,7 @@ use App\Models\Scopes\ClubScope;
 use App\Support\ClubHome;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -31,6 +32,9 @@ class ClubController extends Controller
                 'name' => $club->name,
                 'slug' => $club->slug,
                 'is_active' => (bool) $club->is_active,
+                'usage_starts_on' => $club->usage_starts_on?->toDateString(),
+                'usage_ends_on' => $club->usage_ends_on?->toDateString(),
+                'usage_open' => $club->usageDenialMessage() === null,
                 'license_package_id' => $club->license_package_id,
                 'license' => $club->licensePackage?->name,
                 'athlete_cap' => $club->licensePackage?->athlete_cap,
@@ -62,6 +66,33 @@ class ClubController extends Controller
         ])->save();
 
         return back()->with('success', 'Το πακέτο αδειών ενημερώθηκε για «'.$club->name.'».');
+    }
+
+    public function updateUsage(Request $request, string $id): RedirectResponse
+    {
+        abort_unless($request->user()?->is_platform_admin, 403);
+
+        $data = $request->validate([
+            'usage_starts_on' => ['nullable', 'date'],
+            'usage_ends_on' => [
+                'nullable',
+                'date',
+                Rule::when(
+                    filled($request->input('usage_starts_on')),
+                    ['after_or_equal:usage_starts_on'],
+                ),
+            ],
+        ], [
+            'usage_ends_on.after_or_equal' => 'Η ημερομηνία λήξης πρέπει να είναι ίδια ή μετά την ημερομηνία έναρξης.',
+        ]);
+
+        $club = Club::query()->findOrFail($id);
+        $club->forceFill([
+            'usage_starts_on' => $data['usage_starts_on'] ?: null,
+            'usage_ends_on' => $data['usage_ends_on'] ?: null,
+        ])->save();
+
+        return back()->with('success', 'Η περίοδος χρήσης ενημερώθηκε για «'.$club->name.'».');
     }
 
     public function activate(Request $request, string $id): RedirectResponse

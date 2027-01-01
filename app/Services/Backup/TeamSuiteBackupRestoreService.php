@@ -117,6 +117,7 @@ class TeamSuiteBackupRestoreService
 
             if (is_array($clubPayload)) {
                 $this->syncLicensePackageFromPayload($club, $clubPayload);
+                $this->syncUsagePeriodFromPayload($club, $clubPayload);
             }
 
             return $club->fresh(['settings', 'licensePackage']);
@@ -165,6 +166,23 @@ class TeamSuiteBackupRestoreService
 
         if ($club->license_package_id !== $package->id) {
             $club->forceFill(['license_package_id' => $package->id])->save();
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $clubPayload
+     */
+    private function syncUsagePeriodFromPayload(Club $club, array $clubPayload): void
+    {
+        $patch = [];
+        if (array_key_exists('usageStartsOn', $clubPayload) || array_key_exists('usage_starts_on', $clubPayload)) {
+            $patch['usage_starts_on'] = $clubPayload['usageStartsOn'] ?? $clubPayload['usage_starts_on'] ?? null;
+        }
+        if (array_key_exists('usageEndsOn', $clubPayload) || array_key_exists('usage_ends_on', $clubPayload)) {
+            $patch['usage_ends_on'] = $clubPayload['usageEndsOn'] ?? $clubPayload['usage_ends_on'] ?? null;
+        }
+        if ($patch !== []) {
+            $club->forceFill($patch)->save();
         }
     }
 

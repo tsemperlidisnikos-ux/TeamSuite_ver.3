@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureClubContext;
 use App\Http\Middleware\EnsureClubModule;
+use App\Http\Middleware\EnsureClubUsagePeriod;
 use App\Http\Middleware\EnsureFamilyAccess;
 use App\Http\Middleware\EnsurePlatformAdmin;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -25,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             HandleInertiaRequests::class,
             EnsureFamilyAccess::class,
+            EnsureClubUsagePeriod::class,
             AddLinkHeadersForPreloadedAssets::class,
         ]);
 

@@ -1,8 +1,62 @@
 import PlatformLayout from '@/Layouts/PlatformLayout';
 import { Head, router, usePage } from '@inertiajs/react';
+import { useState } from 'react';
+
+function UsagePeriodEditor({ club }) {
+    const [startsOn, setStartsOn] = useState(club.usage_starts_on || '');
+    const [endsOn, setEndsOn] = useState(club.usage_ends_on || '');
+
+    const save = () => {
+        router.patch(
+            route('platform.clubs.usage', club.id),
+            {
+                usage_starts_on: startsOn || null,
+                usage_ends_on: endsOn || null,
+            },
+            { preserveScroll: true },
+        );
+    };
+
+    return (
+        <div className="min-w-[16rem] space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+                <label className="text-xs text-ts-muted">
+                    Από
+                    <input
+                        type="date"
+                        className="ms-1 rounded border border-ts-border bg-ts-surface px-2 py-1 text-sm text-ts-fg"
+                        value={startsOn}
+                        onChange={(e) => setStartsOn(e.target.value)}
+                    />
+                </label>
+                <label className="text-xs text-ts-muted">
+                    Έως
+                    <input
+                        type="date"
+                        className="ms-1 rounded border border-ts-border bg-ts-surface px-2 py-1 text-sm text-ts-fg"
+                        value={endsOn}
+                        onChange={(e) => setEndsOn(e.target.value)}
+                    />
+                </label>
+                <button type="button" className="text-ts-accent" onClick={save}>
+                    Αποθήκευση
+                </button>
+            </div>
+            <p className="text-xs text-ts-muted">
+                {!club.usage_starts_on && !club.usage_ends_on
+                    ? 'Χωρίς όριο ημερομηνιών'
+                    : club.usage_open
+                      ? 'Εντός περιόδου χρήσης'
+                      : 'Εκτός περιόδου χρήσης'}
+            </p>
+        </div>
+    );
+}
 
 export default function Clubs({ clubs, packages = [] }) {
-    const currentId = usePage().props.auth?.user?.active_club_id;
+    const page = usePage();
+    const currentId = page.props.auth?.user?.active_club_id;
+    const usageError = page.props.errors?.usage_ends_on || page.props.errors?.usage_starts_on;
 
     const assignLicense = (clubId, licensePackageId) => {
         router.patch(
@@ -15,6 +69,9 @@ export default function Clubs({ clubs, packages = [] }) {
     return (
         <PlatformLayout title="Σύλλογοι" activeNav="clubs">
             <Head title="Σύλλογοι" />
+            {usageError ? (
+                <p className="mb-3 text-sm text-rose-600">{usageError}</p>
+            ) : null}
             <div className="overflow-x-auto rounded-lg border border-ts-border bg-ts-surface">
                 <table className="min-w-full text-sm">
                     <thead className="text-left text-[11px] uppercase tracking-wide text-ts-muted">
@@ -22,6 +79,7 @@ export default function Clubs({ clubs, packages = [] }) {
                             <th className="px-3 py-3">Όνομα</th>
                             <th className="px-3 py-3">Slug</th>
                             <th className="px-3 py-3">Πακέτο αδειών</th>
+                            <th className="px-3 py-3">Χρήση εφαρμογής</th>
                             <th className="px-3 py-3">Αθλητές</th>
                             <th className="px-3 py-3">Κατάσταση</th>
                             <th className="px-3 py-3">Ενέργειες</th>
@@ -52,6 +110,12 @@ export default function Clubs({ clubs, packages = [] }) {
                                             </option>
                                         ))}
                                     </select>
+                                </td>
+                                <td className="px-3 py-3">
+                                    <UsagePeriodEditor
+                                        key={`${c.id}-${c.usage_starts_on || ''}-${c.usage_ends_on || ''}`}
+                                        club={c}
+                                    />
                                 </td>
                                 <td className="px-3 py-3 text-ts-fg-soft">
                                     <div className="leading-snug">

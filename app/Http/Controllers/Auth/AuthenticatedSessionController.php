@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
+use App\Models\Club;
 use App\Models\LoginActivity;
+use App\Models\User;
 use App\Services\Audit\ClubActivityLogger;
 use App\Support\ClubHome;
 use Illuminate\Http\RedirectResponse;
@@ -42,6 +44,16 @@ class AuthenticatedSessionController extends Controller
         $request->session()->regenerate();
 
         $user = $request->user();
+        $usageMessage = $this->usageDenialMessage($user);
+        if ($usageMessage !== null) {
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return back()->withErrors([
+                'email' => $usageMessage,
+            ]);
+        }
 
         if ($user) {
             LoginActivity::query()->create([
@@ -104,5 +116,14 @@ class AuthenticatedSessionController extends Controller
         $request->session()->regenerateToken();
 
         return redirect('/');
+    }
+
+    private function usageDenialMessage(?User $user): ?string
+    {
+        if (! $user || $user->is_platform_admin || ! $user->active_club_id) {
+            return null;
+        }
+
+        return Club::query()->find($user->active_club_id)?->usageDenialMessage();
     }
 }

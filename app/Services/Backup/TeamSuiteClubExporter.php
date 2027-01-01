@@ -142,7 +142,7 @@ class TeamSuiteClubExporter
         $viva = is_array($settings?->viva) ? $settings->viva : [];
         $profile = is_array($settings?->profile) ? $settings->profile : [];
 
-        return array_filter([
+        return array_merge(array_filter([
             'id' => $club->id,
             'name' => $club->name,
             'slug' => $club->slug,
@@ -151,7 +151,10 @@ class TeamSuiteClubExporter
             'sms' => array_merge($sms, ['apiKey' => '']),
             'viva' => array_merge($viva, ['clientSecret' => '']),
             'profile' => $profile,
-        ], fn ($v) => $v !== null);
+        ], fn ($v) => $v !== null), [
+            'usageStartsOn' => $club->usage_starts_on?->toDateString(),
+            'usageEndsOn' => $club->usage_ends_on?->toDateString(),
+        ]);
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -24,6 +25,8 @@ class Club extends Model
         'primary_color',
         'accent_color',
         'is_active',
+        'usage_starts_on',
+        'usage_ends_on',
     ];
 
     protected function casts(): array
@@ -31,7 +34,24 @@ class Club extends Model
         return [
             'enabled_modules' => 'array',
             'is_active' => 'boolean',
+            'usage_starts_on' => 'date',
+            'usage_ends_on' => 'date',
         ];
+    }
+
+    public function usageDenialMessage(?CarbonInterface $on = null): ?string
+    {
+        $today = ($on ?? now())->toDateString();
+
+        if ($this->usage_starts_on && $today < $this->usage_starts_on->toDateString()) {
+            return 'Η χρήση της εφαρμογής για αυτόν τον σύλλογο ξεκινά στις '.$this->usage_starts_on->format('d/m/Y').'.';
+        }
+
+        if ($this->usage_ends_on && $today > $this->usage_ends_on->toDateString()) {
+            return 'Η χρήση της εφαρμογής για αυτόν τον σύλλογο έληξε στις '.$this->usage_ends_on->format('d/m/Y').'.';
+        }
+
+        return null;
     }
 
     public function licensePackage(): BelongsTo

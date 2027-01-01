@@ -361,6 +361,7 @@ Route::middleware(['auth', 'verified', 'platform', 'club.activity'])->prefix('pl
     Route::get('/clubs', [PlatformClubController::class, 'index'])->name('clubs.index');
     Route::post('/clubs/{id}/activate', [PlatformClubController::class, 'activate'])->name('clubs.activate');
     Route::patch('/clubs/{id}/license', [PlatformClubController::class, 'updateLicense'])->name('clubs.license');
+    Route::patch('/clubs/{id}/usage', [PlatformClubController::class, 'updateUsage'])->name('clubs.usage');
     Route::delete('/clubs/{id}', [PlatformClubController::class, 'destroy'])->name('clubs.destroy');
     Route::get('/waitlist', [WaitlistController::class, 'index'])->name('waitlist.index');
     Route::post('/waitlist', [WaitlistController::class, 'store'])->name('waitlist.store');
